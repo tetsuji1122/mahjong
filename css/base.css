@@ -1,0 +1,20 @@
+/* 全体・ステージ（論理サイズの卓） */
+/* ===== 全体 ===== */
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body {
+  margin: 0; height: 100%; overflow: hidden; background: #04281b; color: #fff;
+  font-family: -apple-system, "Hiragino Sans", "Noto Sans JP", "Roboto", sans-serif;
+  overscroll-behavior: none;
+  -webkit-user-select: none; user-select: none; touch-action: manipulation;
+}
+/* ===== 卓全体（論理サイズのステージ。fitStage() が画面に合わせて拡大縮小する） ===== */
+#stage {
+  position: absolute; left: 0; top: 0; transform-origin: 0 0;
+  width: 1280px; height: 800px;                 /* 実際の幅・高さ・倍率はJSで設定 */
+  --rw: 48px; --rg: 2px; --rh: calc(var(--rw) * 1.35);          /* 河の牌サイズ */
+  --rivW: calc(var(--rw) * 6 + var(--rg) * 5);                  /* 河の幅（1段6枚） */
+  --rivH: calc(var(--rh) * 3 + var(--rg) * 2);                  /* 河の高さ（3段＝最大18枚） */
+  display: grid; background: #0b5d3b;
+  grid-template-columns: 50px 1fr 50px;         /* 左CPU手牌 | 卓 | 右CPU手牌 */
+  grid-template-rows: 54px 1fr 104px;           /* 上CPU手牌 | 卓 | 自分の手牌 */
+}

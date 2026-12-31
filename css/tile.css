@@ -1,0 +1,21 @@
+/* 牌の描画 */
+/* ===== 牌（CSSで描画） ===== */
+.tile {
+  --w: 22px; --h: calc(var(--w) * 1.35);
+  width: var(--w); height: var(--h); flex: none;
+  background: #f7f2dd; color: #111; border-radius: 3px;
+  border-bottom: 3px solid #b9a867; box-shadow: 0 1px 2px rgba(0, 0, 0, .4);
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  line-height: 1; font-weight: 700; overflow: hidden;
+}
+.tile .n { font-size: calc(var(--w) * .78); }
+.tile .s { font-size: calc(var(--w) * .5); margin-top: 1px; }
+.tile .h { font-size: calc(var(--w) * .85); }
+.tile.man .n { color: #111; } .tile.man .s { color: #c62828; }
+.tile.pin .n, .tile.pin .s { color: #1565c0; }
+.tile.sou .n, .tile.sou .s { color: #2e7d32; }
+.tile.wind .h { color: #111; }
+.tile.haku .h { color: #78909c; }
+.tile.hatsu .h { color: #2e7d32; }
+.tile.chun .h { color: #c62828; }
+.tile.back { background: linear-gradient(#35a873, #1b7a4c); border-bottom-color: #0d4d30; }
