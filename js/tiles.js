@@ -11,7 +11,6 @@ const $ = id => document.getElementById(id);
 /* ---------- 牌の基本ユーティリティ ---------- */
 const WIND_NAMES = ['東', '南', '西', '北'];
 const HONOR_NAMES = ['東', '南', '西', '北', '白', '發', '中'];
-const KANJI_NUM = ['一', '二', '三', '四', '五', '六', '七', '八', '九'];
 const SUIT_CHAR = ['萬', '筒', '索'];
 
 const isHonor = t => t >= 27;
@@ -26,21 +25,24 @@ function tileName(t) {
   return isHonor(t) ? HONOR_NAMES[t - 27] : (numOf(t) + 1) + SUIT_CHAR[suitOf(t)];
 }
 
-/** 牌のHTML要素をCSSで生成する */
+/** 牌のHTML要素を生成する（絵柄は tile-svg.js のSVG）。t<0 は裏牌。
+ *  extraClass に bold を含めると、小さい牌向けの太い絵柄になる */
+const SVG_URL = {};                   // 絵柄ごとのデータURI。SVGを直接並べるより描画がずっと軽い
 function tileEl(t, extraClass) {
   const d = document.createElement('div');
   d.className = 'tile' + (extraClass ? ' ' + extraClass : '');
-  if (t < 0) { d.classList.add('back'); return d; }
-  if (isHonor(t)) {
-    const cls = ['wind', 'wind', 'wind', 'wind', 'haku', 'hatsu', 'chun'][t - 27];
-    d.classList.add(cls);
-    d.innerHTML = '<span class="h">' + HONOR_NAMES[t - 27] + '</span>';
-  } else {
-    d.classList.add(['man', 'pin', 'sou'][suitOf(t)]);
-    // 萬子は漢数字＋萬、それ以外は算用数字＋筒/索
-    const top = suitOf(t) === 0 ? KANJI_NUM[numOf(t)] : String(numOf(t) + 1);
-    d.innerHTML = '<span class="n">' + top + '</span><span class="s">' + SUIT_CHAR[suitOf(t)] + '</span>';
-  }
+  if (t < 0) d.classList.add('back');
+  else if (isHonor(t)) d.classList.add(['wind', 'wind', 'wind', 'wind', 'haku', 'hatsu', 'chun'][t - 27]);
+  else d.classList.add(['man', 'pin', 'sou'][suitOf(t)]);
+  const bold = /\bbold\b/.test(extraClass || '');
+  const key = t + (bold ? 'b' : '');
+  const label = t < 0 ? '裏' : tileName(t);
+  if (!SVG_URL[key]) SVG_URL[key] = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(TileSVG.svg(t, label, bold));
+  const img = document.createElement('img');
+  img.src = SVG_URL[key];
+  img.alt = label;
+  img.draggable = false;
+  d.appendChild(img);
   return d;
 }
 

@@ -89,15 +89,15 @@ function showResult(info) {
   card.innerHTML = h;
   if (info.type !== '流局') {
     const hb = $('resHand');
-    info.hand.forEach(t => hb.appendChild(tileEl(t)));
-    const w = tileEl(info.winTile, 'win-tile gap');
+    info.hand.forEach(t => hb.appendChild(tileEl(t, 'bold')));
+    const w = tileEl(info.winTile, 'win-tile gap bold');
     hb.appendChild(w);
     if (info.melds && info.melds.length > 0) {
-      const mb = meldsEl(info.melds);
+      const mb = meldsEl(info.melds, true);
       mb.classList.add('gap');
       hb.appendChild(mb);
     }
-    info.doraInd.forEach(t => $('resDora').appendChild(tileEl(t)));
+    info.doraInd.forEach(t => $('resDora').appendChild(tileEl(t, 'bold')));
   }
   $('btnNext').addEventListener('click', () => {
     if (advanceKyoku(info)) { startRound(); }

@@ -4,6 +4,7 @@
 .meld { display: flex; align-items: flex-end; gap: 1px; }
 .called-wrap { position: relative; flex: none; width: var(--mh); height: var(--mw); }
 .called-wrap .tile {
+  --w: var(--mw); --h: var(--mh);
   position: absolute; left: 0; top: 0; width: var(--mw); height: var(--mh);
   transform-origin: 0 0; transform: translate(0, var(--mw)) rotate(-90deg);
 }
@@ -21,16 +22,20 @@
 #backs3 .melds { margin-top: 10px; }
 #backs1 .melds { flex-direction: column-reverse; margin-bottom: 10px; }
 #backs1 .meld { flex-direction: column-reverse; }
-.backs.v .meld .tile { --w: 36px; --h: 26px; flex-direction: row; gap: 1px; border-left: 0; border-right: 0; border-bottom-width: 3px; }
-.backs.v .meld .tile .n { font-size: 17px; }
-.backs.v .meld .tile .s { font-size: 11px; margin-top: 0; }
-.backs.v .meld .tile .h { font-size: 20px; }
-.backs.v .called-wrap { width: 26px; height: 36px; }
-.backs.v .called-wrap .tile {
-  position: static; transform: none; width: 26px; height: 36px; flex-direction: column;
+.backs.v .meld .tile { --w: 36px; --h: 26px; }
+#backs3 .meld .tile { border-right-color: #c9b77c; }
+#backs1 .meld .tile { border-left-color: #c9b77c; }
+/* 左右の寝かせた牌（裏牌・副露）：絵柄を河と同じ向きに90度回す */
+.backs.v .tile img {
+  position: absolute; left: 50%; top: 50%; width: calc(var(--h) - 1px); height: calc(var(--w) - 4px);
 }
-.backs.v .called-wrap .tile .n { font-size: 17px; }
-.backs.v .called-wrap .tile .s { font-size: 11px; margin-top: 1px; }
+#backs3 .tile img { transform: translate(-50%, -50%) rotate(90deg); }
+#backs1 .tile img { transform: translate(-50%, -50%) rotate(-90deg); }
+/* 左右の鳴いた牌は縦向き */
+.backs.v .called-wrap { width: 26px; height: 36px; }
+.backs.v .called-wrap .tile { --w: 26px; --h: 36px; position: static; transform: none; width: 26px; height: 36px; }
+#backs3 .called-wrap .tile, #backs1 .called-wrap .tile { border: 0; border-bottom: 3px solid #c9b77c; }
+#backs3 .called-wrap .tile img, #backs1 .called-wrap .tile img { position: static; width: 100%; height: 100%; transform: none; }
 
 /* 副露を結果モーダルの手牌にも出す */
 .card .tiles .melds { --mw: min(5.2vw, 26px); --mh: calc(var(--mw) * 1.35); margin-left: 8px; align-items: flex-end; }

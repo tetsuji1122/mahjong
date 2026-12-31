@@ -4,7 +4,7 @@
   grid-area: 3 / 1 / 4 / 4; display: flex; align-items: flex-end; justify-content: center;
   padding: 8px 8px 12px; gap: 3px; background: #06402a;
 }
-#hand .tile { --w: 42px; --h: 68px; border-radius: 4px; }
+#hand .tile { --w: 42px; --h: 68px; }
 #hand .tile.drawn { margin-left: 16px; }
 #hand .tile.tappable:active { transform: translateY(-6px); }
 #hand .tile.disabled { opacity: .4; }

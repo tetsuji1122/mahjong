@@ -33,9 +33,12 @@
 .rv-box.side { width: var(--rivH); height: var(--rivW); }
 .river {
   position: absolute; left: 50%; top: 50%; width: var(--rivW); height: var(--rivH);
-  display: grid; grid-template-columns: repeat(6, var(--rw)); grid-auto-rows: var(--rh);
-  gap: var(--rg); align-content: start; justify-content: start;
+  display: flex; flex-direction: column; gap: var(--rg);
 }
+.river-row { display: flex; align-items: flex-end; gap: var(--rg); height: var(--rh); flex: none; }
+/* リーチ宣言牌：横向き（回転後の占有サイズを箱で確保する） */
+.side-wrap { position: relative; flex: none; width: var(--rh); height: var(--rw); }
+.side-wrap .tile { position: absolute; left: 0; top: 0; transform-origin: 0 0; transform: translate(0, var(--rw)) rotate(-90deg); }
 .s0 .river { transform: translate(-50%, -50%); }
 .s1 .river { transform: translate(-50%, -50%) rotate(-90deg); } /* 反時計回りに90度 */
 .s2 .river { transform: translate(-50%, -50%) rotate(180deg); }

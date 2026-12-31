@@ -1,7 +1,7 @@
 'use strict';
 /* 牌の絵柄をSVGで描く（外部ライブラリ・画像なし）。牌コードは tiles.js と同じ 0〜33、-1 は裏牌。
  * 絵柄の座標系は 100×140。牌の本体（白地・角丸・厚み）はCSS側（.mj）で描く。
- * 現在は tiles-preview.html だけが使う（ゲーム本体には未組み込み） */
+ * ゲーム本体（tiles.js の tileEl）と tiles-preview.html が使う。bold は小さく表示する牌向け（筒子・索子を太くする） */
 const TileSVG = (() => {
   const R = '#c4202b', B = '#17489c', G = '#137a3a', K = '#181818', W = '#fffdf4';
   const FONT = '"Hiragino Mincho ProN", "Yu Mincho", "Noto Serif CJK JP", "Noto Serif JP", serif';
@@ -14,8 +14,9 @@ const TileSVG = (() => {
 
   /* ---------- 筒子 ---------- */
   /** 丸1個：濃い輪郭 → 色の輪 → 白い輪 → 中心の点 */
-  const pin = (cx, cy, r, color) =>
-    circle(cx, cy, r - 0.8, color, ` stroke="${K}" stroke-width="1.6"`) +
+  const pin = (cx, cy, r, color, bold) => bold
+    ? circle(cx, cy, r, color) + circle(cx, cy, r * 0.5, W) + circle(cx, cy, r * 0.27, color)
+    : circle(cx, cy, r - 0.8, color, ` stroke="${K}" stroke-width="1.6"`) +
     circle(cx, cy, r * 0.64, W) + circle(cx, cy, r * 0.34, color);
 
   /** 1筒：大きな飾り丸 */
@@ -42,15 +43,18 @@ const TileSVG = (() => {
       [18, 112, G], [50, 112, G], [82, 112, G]]],
   };
 
+  // bold のときの丸の半径（隣と重ならない範囲で大きくする）
+  const BOLD_R = { 2: 25, 3: 22, 4: 23, 5: 21, 6: 20.5, 7: 16.5, 8: 16.5, 9: 16 };
+
   /* ---------- 索子 ---------- */
   /** 竹1本：両端と中央の節、縦のつや。deg は傾き（時計回り）、wide は太さの倍率 */
-  function stick(cx, cy, h, color, deg, wide) {
+  function stick(cx, cy, h, color, deg, wide, line) {
     const top = cy - h / 2;
     const node = y => `<rect x="${cx - 8.5}" y="${y}" width="17" height="7" rx="3.5" fill="${color}"/>`;
     return `<g transform="translate(${cx} ${cy}) rotate(${deg || 0}) scale(${wide} 1) translate(${-cx} ${-cy})">` +
       `<rect x="${cx - 6}" y="${top + 2}" width="12" height="${h - 4}" fill="${color}"/>` +
       node(top) + node(cy - 3.5) + node(top + h - 7) +
-      `<path d="M${cx} ${top + 8}V${cy - 5}M${cx} ${cy + 5}V${top + h - 8}" stroke="${W}" stroke-width="2.4"/></g>`;
+      `<path d="M${cx} ${top + 8}V${cy - 5}M${cx} ${cy + 5}V${top + h - 8}" stroke="${W}" stroke-width="${line}"/></g>`;
   }
 
   // 数字ごとの [竹の長さ, [[x, y, 色, 傾き], ...], 太さの倍率]。本数が少ない牌ほど太くして小さい牌でも読めるようにする
@@ -66,6 +70,9 @@ const TileSVG = (() => {
     9: [37, [[21, 27, G], [50, 27, R], [79, 27, G], [21, 70, G], [50, 70, R], [79, 70, G],
       [21, 113, G], [50, 113, R], [79, 113, G]], 1.4],
   };
+
+  // bold のときの竹の太さの倍率
+  const BOLD_W = { 2: 2.2, 3: 2.1, 4: 2.1, 5: 1.65, 6: 1.65, 7: 1.6, 8: 1.25, 9: 1.6 };
 
   /** 1索：鳥（簡略化） */
   function bird() {
@@ -100,25 +107,31 @@ const TileSVG = (() => {
   }
 
   /** 絵柄の中身（SVG要素の文字列） */
-  function face(t) {
+  function face(t, bold) {
     if (t < 0) return back();
     if (t >= 27) return t === 31 ? haku : text(HONORS[t - 27][0], 72, 88, HONORS[t - 27][1]);
     const n = t % 9 + 1, suit = Math.floor(t / 9);
     if (suit === 0) return man(n);
     if (n === 1) return suit === 1 ? bigPin() : bird();
     const [size, list, wide] = (suit === 1 ? PINS : SOUS)[n];
-    return list.map(([x, y, c, deg]) => suit === 1 ? pin(x, y, size, c) : stick(x, y, size, c, deg, wide)).join('');
+    return list.map(([x, y, c, deg]) => suit === 1 ? pin(x, y, bold ? BOLD_R[n] : size, c, bold)
+      : stick(x, y, size, c, deg, bold ? BOLD_W[n] : wide, bold ? 1.6 : 2.4)).join('');
   }
 
-  /** 牌1枚のDOM要素。大きさはCSS変数 --w / --h で指定する */
-  function element(t, label) {
+  /** 牌1枚分の<svg>（文字列） */
+  function svg(t, label, bold) {
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 140" preserveAspectRatio="xMidYMid ${t < 0 ? 'slice' : 'meet'}"` +
+      ` role="img" aria-label="${label || ''}">${face(t, bold)}</svg>`;
+  }
+
+  /** 確認ページ用の牌1枚。大きさはCSS変数 --w / --h で指定する */
+  function element(t, label, bold) {
     const el = document.createElement('div');
     el.className = t < 0 ? 'mj back' : 'mj';
     el.title = label || '';
-    el.innerHTML = `<svg viewBox="0 0 100 140" preserveAspectRatio="xMidYMid ${t < 0 ? 'slice' : 'meet'}"` +
-      ` role="img" aria-label="${label || ''}">${face(t)}</svg>`;
+    el.innerHTML = svg(t, label, bold);
     return el;
   }
 
-  return { face, element };
+  return { face, svg, element };
 })();

@@ -21,26 +21,49 @@ function renderSeat(i) {
     if (ws.length > 0 && isFuriten(0)) h += '<span class="badge furiten">フリテン</span>';
   }
   lab.innerHTML = h;
-  // 河（1段6枚で折り返し。向きはCSSで回転）
-  const river = $('river' + i);
-  river.innerHTML = '';
-  p.river.forEach((r, k) => {
-    if (r.called) return;                      // 鳴かれた牌は河から消える
-    const isLast = R.last && R.last.p === i && k === p.river.length - 1 && !R.over;
-    river.appendChild(tileEl(r.t, (r.riichi ? 'riichi ' : '') + (isLast ? 'last' : '')));
-  });
+  renderRiver(i);
   // CPUの手牌（裏向き。ツモ牌は少し離す）
   if (i !== 0) {
     const backs = $('backs' + i);
     backs.innerHTML = '';
     for (let k = 0; k < p.hand.length; k++) backs.appendChild(tileEl(-1));
     if (p.drawn !== null) backs.appendChild(tileEl(-1, 'drawn'));
-    if (p.melds.length > 0) backs.appendChild(meldsEl(p.melds));
+    if (p.melds.length > 0) backs.appendChild(meldsEl(p.melds, true));
   }
 }
 
+/** 河の描画。1段6枚ごとの行にし、向きはCSSで回転する。リーチ宣言牌は横向き。
+ *  宣言牌が鳴かれて河から消えた場合は、次の捨て牌を横向きにする */
+function renderRiver(i) {
+  const p = R.players[i];
+  const river = $('river' + i);
+  river.innerHTML = '';
+  let row = null, shown = 0, sideways = false;
+  p.river.forEach((r, k) => {
+    if (r.riichi) sideways = true;
+    if (r.called) return;                      // 鳴かれた牌は河から消える
+    if (shown % 6 === 0 && shown < 18) {          // 19枚目以降は3段目を横に伸ばす
+      row = document.createElement('div');
+      row.className = 'river-row';
+      river.appendChild(row);
+    }
+    shown++;
+    const isLast = R.last && R.last.p === i && k === p.river.length - 1 && !R.over;
+    const el = tileEl(r.t, (sideways ? 'riichi ' : '') + (isLast ? 'last' : ''));
+    if (sideways) {
+      const wrap = document.createElement('div');
+      wrap.className = 'side-wrap';
+      wrap.appendChild(el);
+      row.appendChild(wrap);
+      sideways = false;
+    } else {
+      row.appendChild(el);
+    }
+  });
+}
+
 /** 副露の表示要素。鳴いた牌は横向き（.called）で表向きにする */
-function meldsEl(melds) {
+function meldsEl(melds, bold) {
   const box = document.createElement('div');
   box.className = 'melds';
   melds.forEach(m => {
@@ -50,10 +73,10 @@ function meldsEl(melds) {
       if (k === m.calledIdx) {
         const w = document.createElement('div');
         w.className = 'called-wrap';
-        w.appendChild(tileEl(t, 'called'));
+        w.appendChild(tileEl(t, bold ? 'called bold' : 'called'));
         g.appendChild(w);
       } else {
-        g.appendChild(tileEl(t));
+        g.appendChild(tileEl(t, bold ? 'bold' : ''));
       }
     });
     box.appendChild(g);
@@ -68,7 +91,7 @@ function render() {
   $('pot').textContent = G.pot;
   const dora = $('dora');
   dora.innerHTML = '';
-  R.dora.forEach(t => dora.appendChild(tileEl(t)));
+  R.dora.forEach(t => dora.appendChild(tileEl(t, 'bold')));
   for (let i = 0; i < 4; i++) renderSeat(i);
   renderHand();
   renderActions();
@@ -144,7 +167,7 @@ function renderActions() {
     c.chi.forEach(combo => {
       const b = addBtn('', 'call chi-opt', () => doCall(0, 'chi', c.from, c.t, combo));
       // 鳴く牌を含めた順子を小さい順に表示（例：4筒に対して 2-3-4筒）
-      combo.concat([c.t]).sort((x, y) => x - y).forEach(t => b.appendChild(tileEl(t)));
+      combo.concat([c.t]).sort((x, y) => x - y).forEach(t => b.appendChild(tileEl(t, 'bold')));
     });
     addBtn('戻る', 'call skip', () => { R.phase = 'myCall'; render(); });
   } else if (R.phase === 'myDiscard') {

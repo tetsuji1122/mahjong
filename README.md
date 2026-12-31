@@ -15,17 +15,18 @@ python3 -m http.server 8000
 ## ファイル構成
 
 ```
-tiles-preview.html  SVG牌デザインの確認用ページ（ゲーム本体は未使用。絵柄は js/tile-svg.js）
+tiles-preview.html  牌デザインの一覧確認ページ
 index.html        画面のHTML（ステージ・卓・中央パネル・手牌・モーダル）と読み込み順の定義
 css/
   base.css        全体・ステージ（論理サイズの卓）
   table.css       卓・CPUの手牌・河・名前/持ち点表示
-  tile.css        牌の描画（CSSのみ）
+  tile.css        牌の本体（絵柄は js/tile-svg.js）
   panel.css       中央パネル・状態表示・ボタン（.btn はモーダルと共用）
   hand.css        自分の手牌
   meld.css        副露（ポン・チー）の表示と鳴きボタン
   modal.css       結果・記録モーダル
 js/
+  tile-svg.js     牌の絵柄（SVG）
   tiles.js        牌コード・牌名・牌のHTML生成、共通ヘルパ（$）
   state.js        ゲーム状態 G/R、設定（GAME_WINDS など）、開始・配牌
   agari.js        アガリ形の判定、待ち牌、フリテン、シャンテン数、リーチ候補

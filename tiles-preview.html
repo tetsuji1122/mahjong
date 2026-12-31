@@ -35,7 +35,7 @@ h2 { font-size: 14px; margin: 0 0 6px; color: #ffe082; font-weight: 700; }
 </style>
 </head>
 <body>
-<h1>牌デザイン確認（全34種＋裏牌）　※ゲーム本体には未組み込み</h1>
+<h1>牌デザイン確認（全34種＋裏牌）</h1>
 <div class="sizes">
   <section><h2>手牌サイズ 42×68</h2><div class="set hand"></div></section>
   <section><h2>河サイズ 48×65</h2><div class="set river"></div></section>
@@ -53,7 +53,8 @@ ROWS[3].push(-1);
 document.querySelectorAll('.set').forEach(set => ROWS.forEach(codes => {
   const row = document.createElement('div');
   row.className = 'row';
-  codes.forEach(t => row.appendChild(TileSVG.element(t, t < 0 ? '裏' : tileName(t))));
+  const bold = set.classList.contains('small');   // 最小サイズはゲームと同じ太めの絵柄
+  codes.forEach(t => row.appendChild(TileSVG.element(t, t < 0 ? '裏' : tileName(t), bold)));
   set.appendChild(row);
 }));
 </script>
