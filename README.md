@@ -15,6 +15,7 @@ python3 -m http.server 8000
 ## ファイル構成
 
 ```
+tiles-preview.html  SVG牌デザインの確認用ページ（ゲーム本体は未使用。絵柄は js/tile-svg.js）
 index.html        画面のHTML（ステージ・卓・中央パネル・手牌・モーダル）と読み込み順の定義
 css/
   base.css        全体・ステージ（論理サイズの卓）
