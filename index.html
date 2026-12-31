@@ -1,0 +1,1007 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#06402a">
+<title>シンプル麻雀</title>
+<style>
+/* ===== 全体 ===== */
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body {
+  margin: 0; height: 100%; overflow: hidden; background: #04281b; color: #fff;
+  font-family: -apple-system, "Hiragino Sans", "Noto Sans JP", "Roboto", sans-serif;
+  overscroll-behavior: none;
+  -webkit-user-select: none; user-select: none; touch-action: manipulation;
+}
+/* ===== 卓全体（論理サイズのステージ。fitStage() が画面に合わせて拡大縮小する） ===== */
+#stage {
+  position: absolute; left: 0; top: 0; transform-origin: 0 0;
+  width: 1280px; height: 800px;                 /* 実際の幅・高さ・倍率はJSで設定 */
+  --rw: 48px; --rg: 2px; --rh: calc(var(--rw) * 1.35);          /* 河の牌サイズ */
+  --rivW: calc(var(--rw) * 6 + var(--rg) * 5);                  /* 河の幅（1段6枚） */
+  --rivH: calc(var(--rh) * 3 + var(--rg) * 2);                  /* 河の高さ（3段＝最大18枚） */
+  display: grid; background: #0b5d3b;
+  grid-template-columns: 50px 1fr 50px;         /* 左CPU手牌 | 卓 | 右CPU手牌 */
+  grid-template-rows: 54px 1fr 104px;           /* 上CPU手牌 | 卓 | 自分の手牌 */
+}
+
+/* ===== CPUの手牌（裏向き。枚数が分かる） ===== */
+.backs { display: flex; align-items: center; justify-content: center; gap: 2px; min-width: 0; min-height: 0; }
+#backs2 { grid-area: 1 / 2; flex-direction: row-reverse; }      /* 上：ツモ牌が画面左端に来る */
+#backs3 { grid-area: 2 / 1; flex-direction: column; }           /* 左：ツモ牌が下端 */
+#backs1 { grid-area: 2 / 3; flex-direction: column-reverse; }   /* 右：ツモ牌が上端 */
+.backs .tile { --w: 26px; }                                      /* 上：縦長の裏牌 */
+.backs.v .tile { --w: 36px; --h: 26px; border-bottom-width: 0; } /* 左右：横向きの裏牌 */
+#backs3 .tile { border-right: 3px solid #0d4d30; }
+#backs1 .tile { border-left: 3px solid #0d4d30; }
+#backs2 .tile.drawn { margin-right: 10px; }
+#backs3 .tile.drawn { margin-top: 10px; }
+#backs1 .tile.drawn { margin-bottom: 10px; }
+
+/* ===== 卓（3x3：中央パネルを四方から河が囲む。中央は最小限の大きさ） ===== */
+#table {
+  --cw: 340px; --ph: 172px;                       /* 中央パネルの幅・高さ */
+  grid-area: 2 / 2; min-width: 0; min-height: 0; display: grid; align-content: center;
+  grid-template-columns: 1fr var(--cw) 1fr;      /* 左の河 | 中央 | 右の河 */
+  grid-template-rows: auto var(--ph) auto;        /* 上の河 | 中央 | 下の河 */
+}
+.seat { min-width: 0; min-height: 0; display: flex; align-items: center; gap: 4px; }
+/* 上下：河を中央パネルに隣接させ、名前・風・持ち点は河の外側に表示 */
+.seat.s2 { grid-area: 1 / 2; flex-direction: column; }          /* 上：ラベル→河 */
+.seat.s0 { grid-area: 3 / 2; flex-direction: column-reverse; } /* 下：河→ラベル */
+/* 左右：河を中央パネルに隣接させ、名前・風・持ち点は河の外側に表示 */
+.seat.s3 { grid-area: 1 / 1 / 4 / 2; justify-content: flex-end; gap: 12px; }                      /* 左：ラベル→河 */
+.seat.s1 { grid-area: 1 / 3 / 4 / 4; justify-content: flex-end; gap: 12px; flex-direction: row-reverse; } /* 右：河→ラベル */
+.seat.s1 .lab, .seat.s3 .lab { max-width: 150px; justify-content: center; text-align: center; }
+
+/* 河の箱：回転後の占有サイズを持ち、中の河を回転して置く */
+.rv-box { position: relative; width: var(--rivW); height: var(--rivH); flex: none; }
+.rv-box.side { width: var(--rivH); height: var(--rivW); }
+.river {
+  position: absolute; left: 50%; top: 50%; width: var(--rivW); height: var(--rivH);
+  display: grid; grid-template-columns: repeat(6, var(--rw)); grid-auto-rows: var(--rh);
+  gap: var(--rg); align-content: start; justify-content: start;
+}
+.s0 .river { transform: translate(-50%, -50%); }
+.s1 .river { transform: translate(-50%, -50%) rotate(-90deg); } /* 反時計回りに90度 */
+.s2 .river { transform: translate(-50%, -50%) rotate(180deg); }
+.s3 .river { transform: translate(-50%, -50%) rotate(90deg); }  /* 反時計回りに270度 */
+.river .tile { --w: var(--rw); }
+.river .tile.riichi { outline: 2px solid #f9a825; outline-offset: -2px; }
+.river .tile.last { box-shadow: 0 0 0 2px #ff5252; }
+
+/* 名前・風・持ち点 */
+.lab { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; font-size: 15px; line-height: 1.2; padding: 3px 8px; border-radius: 8px; }
+.lab b { font-size: 16px; }
+.lab .score { font-weight: 700; font-size: 18px; color: #ffe082; }
+.lab.turn { background: rgba(255, 213, 79, .22); box-shadow: 0 0 0 2px #ffd54f inset; }
+.badge { border-radius: 4px; padding: 1px 6px; font-size: 12px; font-weight: 700; background: #345; color: #fff; }
+.badge.dealer { background: #c62828; }
+.badge.riichi { background: #f9a825; color: #222; }
+.badge.furiten { background: #777; }
+.waits { font-size: 13px; color: #ffe082; }
+
+/* ===== 牌（CSSで描画） ===== */
+.tile {
+  --w: 22px; --h: calc(var(--w) * 1.35);
+  width: var(--w); height: var(--h); flex: none;
+  background: #f7f2dd; color: #111; border-radius: 3px;
+  border-bottom: 3px solid #b9a867; box-shadow: 0 1px 2px rgba(0, 0, 0, .4);
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  line-height: 1; font-weight: 700; overflow: hidden;
+}
+.tile .n { font-size: calc(var(--w) * .78); }
+.tile .s { font-size: calc(var(--w) * .5); margin-top: 1px; }
+.tile .h { font-size: calc(var(--w) * .85); }
+.tile.man .n { color: #111; } .tile.man .s { color: #c62828; }
+.tile.pin .n, .tile.pin .s { color: #1565c0; }
+.tile.sou .n, .tile.sou .s { color: #2e7d32; }
+.tile.wind .h { color: #111; }
+.tile.haku .h { color: #78909c; }
+.tile.hatsu .h { color: #2e7d32; }
+.tile.chun .h { color: #c62828; }
+.tile.back { background: linear-gradient(#35a873, #1b7a4c); border-bottom-color: #0d4d30; }
+
+/* ===== 中央パネル（局・ドラ・山・供託・記録・状態・操作ボタンだけの最小限サイズ） ===== */
+#center {
+  grid-area: 2 / 2; width: var(--cw); height: var(--ph); padding: 6px 12px; border-radius: 10px;
+  background: rgba(0, 0, 0, .28); overflow: hidden;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+}
+.c-row { display: flex; align-items: center; gap: 12px; font-size: 15px; }
+.c-row b { font-size: 20px; }
+.c-kyoku { font-size: 28px; font-weight: 700; }
+#dora { display: flex; gap: 3px; }
+#dora .tile { --w: 26px; }
+.btn-small {
+  background: #2d7a58; color: #fff; border: 1px solid #5fb08a;
+  border-radius: 6px; padding: 5px 14px; font-size: 15px;
+}
+
+/* ===== 状態表示・操作ボタン ===== */
+#status { font-size: 15px; min-height: 22px; line-height: 22px; white-space: nowrap; color: #ffe082; }
+#actions { display: flex; justify-content: center; gap: 12px; height: 52px; align-items: center; }
+.btn {
+  border: 0; border-radius: 10px; padding: 8px 24px; font-size: 20px; font-weight: 700;
+  color: #fff; background: #607d8b; box-shadow: 0 2px 0 rgba(0, 0, 0, .35);
+}
+.btn.win { background: #d32f2f; }
+.btn.riichi { background: #f57c00; }
+.btn:active { transform: translateY(2px); box-shadow: none; }
+
+/* ===== 自分の手牌（大きく表示。ツモ牌は少し離す） ===== */
+#hand {
+  grid-area: 3 / 1 / 4 / 4; display: flex; align-items: flex-end; justify-content: center;
+  padding: 8px 8px 12px; gap: 3px; background: #06402a;
+}
+#hand .tile { --w: 42px; --h: 68px; border-radius: 4px; }
+#hand .tile.drawn { margin-left: 16px; }
+#hand .tile.tappable:active { transform: translateY(-6px); }
+#hand .tile.disabled { opacity: .4; }
+
+/* ===== モーダル ===== */
+.overlay {
+  position: fixed; inset: 0; background: rgba(0, 0, 0, .65); z-index: 10;
+  display: none; align-items: center; justify-content: center;
+}
+.overlay.show { display: flex; }
+.card {
+  background: #fffdf5; color: #222; width: min(94vw, 520px); max-height: 92vh; overflow-y: auto;
+  border-radius: 12px; padding: 14px;
+}
+.card h2 { margin: 0 0 8px; font-size: 22px; text-align: center; }
+.card h3 { margin: 10px 0 4px; font-size: 14px; color: #555; }
+.card .tile { --w: min(5.2vw, 26px); }
+.card .tiles { display: flex; gap: 2px; align-items: flex-end; flex-wrap: wrap; }
+.card .tiles .gap { margin-left: 8px; }
+.card .tiles .win-tile { box-shadow: 0 0 0 2px #d32f2f; }
+.yaku-row { display: flex; justify-content: space-between; padding: 2px 4px; border-bottom: 1px dotted #ccc; font-size: 15px; }
+.total { text-align: center; font-size: 20px; font-weight: 700; margin: 8px 0; color: #c62828; }
+.limit { font-size: 15px; color: #6a1b9a; margin-right: 6px; }
+table.scores { width: 100%; border-collapse: collapse; font-size: 14px; }
+table.scores td, table.scores th { padding: 4px 6px; border-bottom: 1px solid #ddd; text-align: right; }
+table.scores td:first-child, table.scores th:first-child { text-align: left; }
+.plus { color: #1b8f3a; font-weight: 700; } .minus { color: #d32f2f; font-weight: 700; }
+.card .btn { display: block; margin: 12px auto 0; background: #2e7d32; }
+.card .btn.gray { background: #607d8b; }
+.log-item { border-bottom: 1px solid #ddd; padding: 6px 0; font-size: 13px; }
+.log-item .d { display: flex; gap: 10px; flex-wrap: wrap; font-size: 12px; }
+</style>
+</head>
+<body>
+<!-- 画面全体：論理サイズのステージを fitStage() で拡大縮小する -->
+<div id="stage">
+  <!-- CPUの手牌（裏向き） -->
+  <div class="backs h" id="backs2"></div>
+  <div class="backs v" id="backs3"></div>
+  <div class="backs v" id="backs1"></div>
+
+  <!-- 卓：自分=下、CPU右=右、CPU上=上、CPU左=左。中央を河が囲む -->
+  <div id="table">
+    <section class="seat s2" id="seat2">
+      <div class="lab" id="lab2"></div>
+      <div class="rv-box"><div class="river" id="river2"></div></div>
+    </section>
+    <section class="seat s3" id="seat3">
+      <div class="lab" id="lab3"></div>
+      <div class="rv-box side"><div class="river" id="river3"></div></div>
+    </section>
+    <section class="seat s1" id="seat1">
+      <div class="lab" id="lab1"></div>
+      <div class="rv-box side"><div class="river" id="river1"></div></div>
+    </section>
+    <section class="seat s0" id="seat0">
+      <div class="lab" id="lab0"></div>
+      <div class="rv-box"><div class="river" id="river0"></div></div>
+    </section>
+
+    <!-- 中央パネル -->
+    <div id="center">
+      <div class="c-row">
+        <span class="c-kyoku" id="kyoku">東1局</span>
+        <span class="c-row" style="gap:6px">ドラ表示 <span id="dora"></span></span>
+      </div>
+      <div class="c-row">
+        <span>山 <b id="wall">70</b></span>
+        <span>供託 <b id="pot">0</b></span>
+        <button class="btn-small" id="btnLog">記録</button>
+      </div>
+      <div id="status"></div>
+      <div id="actions"></div>
+    </div>
+  </div>
+
+  <!-- 自分の手牌 -->
+  <div id="hand"></div>
+</div>
+
+<!-- 局の結果モーダル -->
+<div class="overlay" id="modal"><div class="card" id="modalCard"></div></div>
+<!-- 記録モーダル -->
+<div class="overlay" id="logModal"><div class="card" id="logCard"></div></div>
+
+<script>
+'use strict';
+/* ================================================================
+ * シンプル麻雀（4人打ち・門前のみ）
+ * 牌のコード： 0-8=萬子1-9, 9-17=筒子1-9, 18-26=索子1-9,
+ *             27-30=東南西北, 31=白, 32=發, 33=中   （全34種）
+ * ================================================================ */
+
+/* ---------- 牌の基本ユーティリティ ---------- */
+const WIND_NAMES = ['東', '南', '西', '北'];
+const HONOR_NAMES = ['東', '南', '西', '北', '白', '發', '中'];
+const KANJI_NUM = ['一', '二', '三', '四', '五', '六', '七', '八', '九'];
+const SUIT_CHAR = ['萬', '筒', '索'];
+
+const isHonor = t => t >= 27;
+const suitOf = t => (t < 27 ? Math.floor(t / 9) : 3); // 0萬 1筒 2索 3字
+const numOf = t => t % 9;                              // 0〜8（数牌のみ有効）
+const isTerminal = t => !isHonor(t) && (numOf(t) === 0 || numOf(t) === 8);
+const isYaochu = t => isHonor(t) || isTerminal(t);
+const YAOCHU = [0, 8, 9, 17, 18, 26, 27, 28, 29, 30, 31, 32, 33];
+
+/** 牌の名前（例：3萬、東） */
+function tileName(t) {
+  return isHonor(t) ? HONOR_NAMES[t - 27] : (numOf(t) + 1) + SUIT_CHAR[suitOf(t)];
+}
+
+/** 牌のHTML要素をCSSで生成する */
+function tileEl(t, extraClass) {
+  const d = document.createElement('div');
+  d.className = 'tile' + (extraClass ? ' ' + extraClass : '');
+  if (t < 0) { d.classList.add('back'); return d; }
+  if (isHonor(t)) {
+    const cls = ['wind', 'wind', 'wind', 'wind', 'haku', 'hatsu', 'chun'][t - 27];
+    d.classList.add(cls);
+    d.innerHTML = '<span class="h">' + HONOR_NAMES[t - 27] + '</span>';
+  } else {
+    d.classList.add(['man', 'pin', 'sou'][suitOf(t)]);
+    // 萬子は漢数字＋萬、それ以外は算用数字＋筒/索
+    const top = suitOf(t) === 0 ? KANJI_NUM[numOf(t)] : String(numOf(t) + 1);
+    d.innerHTML = '<span class="n">' + top + '</span><span class="s">' + SUIT_CHAR[suitOf(t)] + '</span>';
+  }
+  return d;
+}
+
+/** 配列（牌コード）を数え上げ配列(34)にする */
+function toCounts(tiles) {
+  const c = new Array(34).fill(0);
+  for (const t of tiles) c[t]++;
+  return c;
+}
+
+/* ================================================================
+ * ゲーム状態
+ * ================================================================ */
+const GAME_WINDS = 1;           // 何場まで遊ぶか（1=東風戦, 2=東南戦）
+const START_SCORE = 25000;      // 配給原点
+// 0=自分, 1=下家(画面右), 2=対面(画面上), 3=上家(画面左)。手番は 0→1→2→3 の順
+const PLAYER_NAMES = ['あなた', 'CPU右', 'CPU上', 'CPU左'];
+const $ = id => document.getElementById(id);
+
+let G = null; // ゲーム全体（持ち点・局数・記録）
+let R = null; // 現在の局（山・手牌・河・進行状況）
+
+/** Fisher-Yates シャッフル */
+function shuffle(a) {
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+/** 手牌を理牌（昇順ソート：萬→筒→索→字牌） */
+const sortHand = h => h.sort((a, b) => a - b);
+
+/** ドラ表示牌から実際のドラ牌を求める */
+function doraFromIndicator(t) {
+  if (t < 27) return Math.floor(t / 9) * 9 + ((t % 9) + 1) % 9; // 9の次は1
+  if (t < 31) return 27 + ((t - 27) + 1) % 4;                    // 東→南→西→北→東
+  return 31 + ((t - 31) + 1) % 3;                                // 白→發→中→白
+}
+
+/** 局に紐づくタイマー。局が変わっていたり終了していたら実行しない */
+function later(fn, ms) {
+  const id = R.id;
+  setTimeout(() => { if (R && R.id === id && !R.over) fn(); }, ms);
+}
+
+/** 自風（0=東 1=南 2=西 3=北）。親が東 */
+const seatWind = i => (i - G.dealer + 4) % 4;
+/** 場風（0=東場 1=南場） */
+const roundWind = () => G.windIdx;
+
+/** 新しいゲームを開始 */
+function newGame() {
+  G = {
+    scores: [START_SCORE, START_SCORE, START_SCORE, START_SCORE],
+    windIdx: 0,   // 場（0=東場, 1=南場）
+    kyokuNum: 0,  // 局（0=1局）
+    dealer: 0,    // 親のプレイヤー番号
+    pot: 0,       // リーチ棒の供託（点数）
+    log: [],      // 局ごとの記録
+  };
+  R = null;
+  startRound();
+}
+
+/** 1局を開始：山を作り、配牌する */
+function startRound() {
+  const wall = [];
+  for (let t = 0; t < 34; t++) for (let k = 0; k < 4; k++) wall.push(t);
+  shuffle(wall);
+  const dead = wall.splice(0, 14); // 王牌14枚。dead[4] をドラ表示牌とする
+  R = {
+    id: (R ? R.id : 0) + 1,
+    wall, dead,
+    dora: [dead[4]],                 // ドラ表示牌
+    startScores: G.scores.slice(),   // 局開始時の持ち点（増減計算用）
+    players: [0, 1, 2, 3].map(() => ({
+      hand: [],          // 手牌（ツモ牌を除く）
+      drawn: null,       // ツモ牌
+      river: [],         // 河 {t, riichi}
+      riichi: false,     // リーチ中か
+      passFuriten: false // ロンを見逃した（同巡内／リーチ後フリテン）
+    })),
+    turn: G.dealer,
+    phase: 'busy',       // busy / myDiscard / myRon / over
+    last: null,          // 直前の捨て牌 {p, t}
+    riichiMode: null,    // リーチ宣言中に切れる牌の集合
+    riichiCand: null,    // リーチ可能な打牌候補
+    canTsumo: false,
+    ronCtx: null,
+    over: false,
+  };
+  // 配牌：1人ずつ13枚
+  for (let k = 0; k < 13; k++) for (let i = 0; i < 4; i++) R.players[i].hand.push(R.wall.pop());
+  R.players.forEach(p => sortHand(p.hand));
+  $('modal').classList.remove('show');
+  render();
+  later(drawTile, 600);
+}
+
+/** 手番のプレイヤーがツモる */
+function drawTile() {
+  if (R.wall.length === 0) { ryukyoku(); return; } // 山がなくなったら流局
+  const i = R.turn, p = R.players[i];
+  p.drawn = R.wall.pop();
+  if (i === 0) {
+    humanTurn();
+  } else {
+    R.phase = 'busy';
+    render();
+    later(cpuTurn, 700);
+  }
+}
+
+/** 打牌処理。which は 'drawn'（ツモ切り）または手牌のindex */
+function discard(i, which, riichi) {
+  const p = R.players[i];
+  let t;
+  if (which === 'drawn') {
+    t = p.drawn;
+  } else {
+    t = p.hand.splice(which, 1)[0];
+    p.hand.push(p.drawn); // ツモ牌を手牌に入れる
+  }
+  p.drawn = null;
+  sortHand(p.hand);
+  if (!p.riichi) p.passFuriten = false; // 自分の打牌で一時フリテンは解消（リーチ後は永続）
+  p.river.push({ t, riichi: !!riichi });
+  if (riichi) { p.riichi = true; G.scores[i] -= 1000; G.pot += 1000; }
+  R.last = { p: i, t };
+  R.riichiMode = null;
+  R.canTsumo = false;
+  R.phase = 'busy';
+  afterDiscard(i, t);
+}
+
+/** 打牌後の処理：他家のロン判定をしてから次の手番へ */
+function afterDiscard(i, t) {
+  render();
+  checkRon(i, t, 1);
+}
+
+/** 打牌者 from の捨て牌 t に対するロンを、下家から順に（頭ハネ）判定する。
+ *  off は判定を始める位置（from の何人目か） */
+function checkRon(from, t, off) {
+  for (let k = off; k <= 3; k++) {
+    const j = (from + k) % 4;
+    const res = evaluate(j, t, false);        // 役がなければ null（形が違っても null）
+    if (!res || isFuriten(j)) continue;       // フリテンはロン不可
+    if (j === 0) {                            // 自分：ロンするか選ばせる
+      R.phase = 'myRon';
+      R.ronCtx = { from, t, off: k + 1, res };
+      render();
+      return;
+    }
+    win(j, res, false, from, t);              // CPUは必ずロン
+    return;
+  }
+  nextTurn();
+}
+
+/** 次のプレイヤーへ */
+function nextTurn() {
+  R.turn = (R.turn + 1) % 4;
+  R.phase = 'busy';
+  render();
+  later(drawTile, 450);
+}
+
+/* ================================================================
+ * 自分の手番
+ * ================================================================ */
+function humanTurn() {
+  R.phase = 'myDiscard';
+  R.riichiMode = null;
+  const me = R.players[0];
+  R.ronCtx = null;
+  R.canTsumo = !!evaluate(0, me.drawn, true);   // ツモアガリできるか
+  // リーチ可能な打牌（テンパイを維持できる牌）。リーチ棒1000点が必要で、山が4枚以上
+  R.riichiCand = (!me.riichi && G.scores[0] >= 1000 && R.wall.length >= 4) ? riichiCandidates(0) : null;
+  render();
+}
+
+/** 手牌のタップ処理。idx は手牌のindex、'drawn' はツモ牌 */
+function onTapTile(idx) {
+  if (R.phase !== 'myDiscard') return;
+  const me = R.players[0];
+  // リーチ宣言中は、テンパイを維持できる牌しか切れない
+  if (R.riichiMode) {
+    const t = idx === 'drawn' ? me.drawn : me.hand[idx];
+    if (!R.riichiMode.has(t)) return;
+    discard(0, idx, true);
+    return;
+  }
+  // リーチ中はツモ切りのみ
+  if (me.riichi && idx !== 'drawn') return;
+  discard(0, idx, false);
+}
+
+/* ================================================================
+ * CPUの思考（簡易）
+ * 孤立した牌（前後に近い牌・同じ牌がないもの）から切る
+ * ================================================================ */
+
+/** 牌 t をどれだけ「手牌に必要か」点数化する（低いほど切りたい牌） */
+function keepScore(t, cnt, doras) {
+  let s = 0;
+  s += (cnt[t] - 1) * 4;                       // 対子・刻子は残す
+  if (!isHonor(t)) {
+    const n = numOf(t);
+    if (n >= 1) s += cnt[t - 1] * 3;           // 隣り合う牌（同じ色のみ）
+    if (n <= 7) s += cnt[t + 1] * 3;
+    if (n >= 2) s += cnt[t - 2] * 2;           // 1つ飛ばしの牌
+    if (n <= 6) s += cnt[t + 2] * 2;
+    s += (n >= 2 && n <= 6) ? 1 : (n === 1 || n === 7) ? 0.5 : 0; // 真ん中寄りを少し優遇
+  }
+  if (doras.includes(t)) s += 1.5;             // ドラは少し残す
+  return s;
+}
+
+/** CPUが切る牌を決める。戻り値は 'drawn' または手牌index。
+ *  allowed を渡すと、その牌の中からだけ選ぶ（リーチ時用） */
+function cpuChoose(i, allowed) {
+  const p = R.players[i];
+  if (p.riichi) return 'drawn';                // リーチ後はツモ切り
+  const all = p.hand.concat([p.drawn]);
+  const cnt = toCounts(all);
+  const doras = R.dora.map(doraFromIndicator);
+  let best = Infinity, cands = [];
+  for (let k = 0; k < all.length; k++) {
+    if (allowed && !allowed.has(all[k])) continue;
+    const sc = keepScore(all[k], cnt, doras) + Math.random() * 0.3; // 少し揺らぎを入れる
+    if (sc < best - 1e-9) { best = sc; cands = [k]; }
+    else if (Math.abs(sc - best) < 1e-9) cands.push(k);
+  }
+  const k = cands[0];
+  return k === all.length - 1 ? 'drawn' : k;   // 末尾がツモ牌
+}
+
+/** CPUの手番 */
+function cpuTurn() {
+  const i = R.turn;
+  const p = R.players[i];
+  // ツモアガリできるなら必ずアガる
+  const res = evaluate(i, p.drawn, true);
+  if (res) { win(i, res, true, null, p.drawn); return; }
+  // テンパイを取れるなら必ずリーチ（リーチ棒1000点・山4枚以上）
+  if (!p.riichi && G.scores[i] >= 1000 && R.wall.length >= 4) {
+    const cand = riichiCandidates(i);
+    if (cand.size > 0) { discard(i, cpuChoose(i, cand), true); return; }
+  }
+  discard(i, cpuChoose(i), false);
+}
+
+/* ================================================================
+ * 画面描画
+ * ================================================================ */
+
+/** 席（名前・風・持ち点・河・CPUの手牌）の描画 */
+function renderSeat(i) {
+  const p = R.players[i];
+  const isTurn = R.turn === i && !R.over;
+  // 名前・風・持ち点（河の近くに表示）
+  const lab = $('lab' + i);
+  lab.className = 'lab' + (isTurn ? ' turn' : '');
+  let h = '<b>' + PLAYER_NAMES[i] + '</b>';
+  h += '<span class="badge' + (G.dealer === i ? ' dealer' : '') + '">' + WIND_NAMES[seatWind(i)] + '</span>';
+  h += '<span class="score">' + G.scores[i] + '</span>';
+  if (p.riichi) h += '<span class="badge riichi">リーチ</span>';
+  if (i === 0 && !R.over) {                    // 自分のみ：待ち牌とフリテンを表示
+    const ws = waitsOf(p.hand);
+    if (ws.length > 0 && p.drawn === null) h += '<span class="waits">待ち: ' + ws.map(tileName).join(' ') + '</span>';
+    if (ws.length > 0 && isFuriten(0)) h += '<span class="badge furiten">フリテン</span>';
+  }
+  lab.innerHTML = h;
+  // 河（1段6枚で折り返し。向きはCSSで回転）
+  const river = $('river' + i);
+  river.innerHTML = '';
+  p.river.forEach((r, k) => {
+    const isLast = R.last && R.last.p === i && k === p.river.length - 1 && !R.over;
+    river.appendChild(tileEl(r.t, (r.riichi ? 'riichi ' : '') + (isLast ? 'last' : '')));
+  });
+  // CPUの手牌（裏向き。ツモ牌は少し離す）
+  if (i !== 0) {
+    const backs = $('backs' + i);
+    backs.innerHTML = '';
+    for (let k = 0; k < p.hand.length; k++) backs.appendChild(tileEl(-1));
+    if (p.drawn !== null) backs.appendChild(tileEl(-1, 'drawn'));
+  }
+}
+
+/** 画面全体の描画 */
+function render() {
+  $('kyoku').textContent = WIND_NAMES[G.windIdx] + (G.kyokuNum + 1) + '局';
+  $('wall').textContent = R.wall.length;
+  $('pot').textContent = G.pot;
+  const dora = $('dora');
+  dora.innerHTML = '';
+  R.dora.forEach(t => dora.appendChild(tileEl(t)));
+  for (let i = 0; i < 4; i++) renderSeat(i);
+  renderHand();
+  renderActions();
+}
+
+/** 自分の手牌の描画（ツモ牌は少し離して表示） */
+function renderHand() {
+  const me = R.players[0];
+  const box = $('hand');
+  box.innerHTML = '';
+  const can = R.phase === 'myDiscard';
+  const mk = (t, idx, isDrawn) => {
+    let cls = isDrawn ? 'drawn' : '';
+    if (can) {
+      let ok = true;
+      if (R.riichiMode) ok = R.riichiMode.has(t);           // リーチ宣言中は候補だけ
+      else if (me.riichi) ok = isDrawn;                      // リーチ中はツモ切りのみ
+      cls += ok ? ' tappable' : ' disabled';
+    }
+    const el = tileEl(t, cls);
+    el.addEventListener('click', () => onTapTile(idx));
+    box.appendChild(el);
+  };
+  me.hand.forEach((t, k) => mk(t, k, false));
+  if (me.drawn !== null) mk(me.drawn, 'drawn', true);
+}
+
+/* ================================================================
+ * 画面サイズへの自動フィット
+ * 論理サイズ（高さ800・幅は画面比率に合わせ1000〜1500）のステージを
+ * 画面に収まるよう拡大縮小し、余った分は中央に寄せる
+ * ================================================================ */
+const STAGE_H = 800, STAGE_MIN_W = 1000, STAGE_MAX_W = 1500;
+function fitStage() {
+  const vw = window.innerWidth, vh = window.innerHeight;
+  const w = Math.min(STAGE_MAX_W, Math.max(STAGE_MIN_W, Math.round(STAGE_H * vw / vh)));
+  const scale = Math.min(vw / w, vh / STAGE_H);
+  const st = $('stage');
+  st.style.width = w + 'px';
+  st.style.height = STAGE_H + 'px';
+  st.style.left = ((vw - w * scale) / 2) + 'px';
+  st.style.top = ((vh - STAGE_H * scale) / 2) + 'px';
+  st.style.transform = 'scale(' + scale + ')';
+}
+window.addEventListener('resize', fitStage);
+window.addEventListener('orientationchange', fitStage);
+fitStage();
+
+/** ステータス表示と操作ボタンの描画 */
+function renderActions() {
+  const st = $('status'), ac = $('actions');
+  ac.innerHTML = '';
+  if (R.over) { st.textContent = ''; return; }
+  if (R.phase === 'myDiscard') {
+    st.textContent = R.riichiMode ? 'リーチ：切る牌を選んでください' :
+      (R.players[0].riichi ? 'リーチ中：ツモ切りしてください' : '切る牌をタップしてください');
+  } else {
+    st.textContent = R.turn === 0 ? '' : PLAYER_NAMES[R.turn] + 'の手番…';
+  }
+  const me = R.players[0];
+  if (R.phase === 'myRon') {                       // 他家の捨て牌にロンできる場合
+    st.textContent = PLAYER_NAMES[R.ronCtx.from] + 'の ' + tileName(R.ronCtx.t) + ' でロンできます';
+    addBtn('ロン', 'win', () => {
+      const c = R.ronCtx;
+      win(0, c.res, false, c.from, c.t);
+    });
+    addBtn('見送る', '', () => {                    // 見逃し：以後フリテン
+      const c = R.ronCtx;
+      me.passFuriten = true;
+      R.ronCtx = null;
+      R.phase = 'busy';
+      checkRon(c.from, c.t, c.off);
+    });
+  } else if (R.phase === 'myDiscard') {
+    if (R.canTsumo) {
+      addBtn('ツモ', 'win', () => win(0, evaluate(0, me.drawn, true), true, null, me.drawn));
+    }
+    if (R.riichiCand && R.riichiCand.size > 0) {
+      addBtn(R.riichiMode ? 'リーチ取消' : 'リーチ', 'riichi', () => {
+        R.riichiMode = R.riichiMode ? null : R.riichiCand;
+        render();
+      });
+    }
+  }
+}
+
+/** ボタン生成の補助 */
+function addBtn(text, cls, fn) {
+  const b = document.createElement('button');
+  b.className = 'btn ' + cls;
+  b.textContent = text;
+  b.addEventListener('click', fn);
+  $('actions').appendChild(b);
+}
+
+/* ================================================================
+ * 【第2段階】アガリ判定
+ * ================================================================ */
+
+/** 4面子1雀頭の分解をすべて列挙する。cnt は牌14枚分（3n+2枚）の数え上げ配列。
+ *  戻り値：[{pair: 牌, melds: [{k:'s'(順子)|'k'(刻子), t: 先頭牌}]}] */
+function decompose(cnt) {
+  const out = [];
+  const c = cnt.slice();
+  // 先頭から面子を取り除いていく再帰
+  function rec(melds, pair) {
+    let i = 0;
+    while (i < 34 && c[i] === 0) i++;
+    if (i === 34) { out.push({ pair, melds: melds.slice() }); return; }
+    if (c[i] >= 3) {                                  // 刻子として取る
+      c[i] -= 3; melds.push({ k: 'k', t: i }); rec(melds, pair); melds.pop(); c[i] += 3;
+    }
+    if (i < 27 && numOf(i) <= 6 && c[i + 1] > 0 && c[i + 2] > 0) { // 順子として取る
+      c[i]--; c[i + 1]--; c[i + 2]--;
+      melds.push({ k: 's', t: i }); rec(melds, pair); melds.pop();
+      c[i]++; c[i + 1]++; c[i + 2]++;
+    }
+  }
+  for (let p = 0; p < 34; p++) {
+    if (c[p] < 2) continue;
+    c[p] -= 2;                                        // 雀頭候補
+    rec([], p);
+    c[p] += 2;
+  }
+  return out;
+}
+
+/** 七対子の形か（同じ牌4枚を2対子とは数えない） */
+function isChiitoi(cnt) {
+  let pairs = 0;
+  for (let t = 0; t < 34; t++) { if (cnt[t] === 2) pairs++; else if (cnt[t] !== 0) return false; }
+  return pairs === 7;
+}
+
+/** 国士無双の形か */
+function isKokushi(cnt) {
+  let sum = 0;
+  for (const t of YAOCHU) { if (cnt[t] === 0) return false; sum += cnt[t]; }
+  return sum === 14;
+}
+
+/** 14枚がアガリ形か（形のみ。役は問わない） */
+function isAgariShape(cnt) {
+  return isKokushi(cnt) || isChiitoi(cnt) || decompose(cnt).length > 0;
+}
+
+/** 13枚の数え上げ配列から待ち牌を求める */
+function waitsOfCounts(cnt) {
+  const res = [];
+  for (let t = 0; t < 34; t++) {
+    if (cnt[t] >= 4) continue;
+    cnt[t]++;
+    if (isAgariShape(cnt)) res.push(t);
+    cnt[t]--;
+  }
+  return res;
+}
+const waitsOf = hand => waitsOfCounts(toCounts(hand));
+
+/** フリテンか（自分の河に待ち牌がある／見逃し後） */
+function isFuriten(i) {
+  const p = R.players[i];
+  if (p.passFuriten) return true;
+  return waitsOf(p.hand).some(t => p.river.some(r => r.t === t));
+}
+
+/* ================================================================
+ * 役の判定と点数計算
+ * ================================================================ */
+
+/** 雀頭が役牌（符がつく牌）か */
+function isValuePair(t, i) {
+  return t >= 31 || t === 27 + roundWind() || t === 27 + seatWind(i);
+}
+
+/** 和了牌 w の待ちの種類を列挙（分解ごとに複数の解釈があり得る） */
+function waitTypes(d, w) {
+  const out = [];
+  if (d.pair === w) out.push({ kind: 'tanki' });
+  d.melds.forEach((m, idx) => {
+    if (m.k === 'k') {
+      if (m.t === w) out.push({ kind: 'shanpon', idx });
+    } else {
+      const n = numOf(m.t);
+      if (w === m.t + 1) out.push({ kind: 'kanchan' });
+      else if (w === m.t) out.push({ kind: n === 6 ? 'penchan' : 'ryanmen' });     // 789の7待ちは辺張
+      else if (w === m.t + 2) out.push({ kind: n === 0 ? 'penchan' : 'ryanmen' }); // 123の3待ちは辺張
+    }
+  });
+  return out;
+}
+
+/** 符計算（門前固定）。戻り値 {fu, pinfu} */
+function calcFu(d, wt, i, isTsumo) {
+  const allShun = d.melds.every(m => m.k === 's');
+  if (allShun && !isValuePair(d.pair, i) && wt.kind === 'ryanmen') {
+    return { fu: isTsumo ? 20 : 30, pinfu: true };       // 平和（ツモ20符・ロン30符）
+  }
+  let fu = 20 + (isTsumo ? 2 : 10);                      // 副底＋ツモ符／門前ロン符
+  d.melds.forEach((m, idx) => {
+    if (m.k !== 'k') return;
+    let f = isYaochu(m.t) ? 8 : 4;                       // 暗刻
+    if (!isTsumo && wt.kind === 'shanpon' && wt.idx === idx) f /= 2; // ロンで完成した刻子は明刻扱い
+    fu += f;
+  });
+  if (d.pair >= 31) fu += 2;                             // 雀頭の役牌（連風牌は両方加算）
+  if (d.pair === 27 + roundWind()) fu += 2;
+  if (d.pair === 27 + seatWind(i)) fu += 2;
+  if (wt.kind === 'kanchan' || wt.kind === 'penchan' || wt.kind === 'tanki') fu += 2; // 待ち符
+  return { fu: Math.ceil(fu / 10) * 10, pinfu: false };
+}
+
+/** 翻・符から点数を計算する（簡易：本場なし） */
+function calcPoints(han, fu, dealer, isTsumo, yakuman) {
+  let basic, limit = '';
+  if (yakuman) { basic = 8000; limit = '役満'; }
+  else if (han >= 13) { basic = 8000; limit = '数え役満'; }
+  else if (han >= 11) { basic = 6000; limit = '三倍満'; }
+  else if (han >= 8) { basic = 4000; limit = '倍満'; }
+  else if (han >= 6) { basic = 3000; limit = '跳満'; }
+  else {
+    basic = fu * Math.pow(2, han + 2);
+    if (han >= 5 || basic >= 2000) { basic = 2000; limit = '満貫'; }
+  }
+  const c100 = x => Math.ceil(x / 100) * 100;
+  if (!isTsumo) {
+    const ron = c100(basic * (dealer ? 6 : 4));
+    return { basic, limit, ron, total: ron };
+  }
+  if (dealer) {                                          // 親のツモ：子3人が各2倍
+    const each = c100(basic * 2);
+    return { basic, limit, each, total: each * 3 };
+  }
+  const fromDealer = c100(basic * 2), fromChild = c100(basic); // 子のツモ：親2倍・子1倍
+  return { basic, limit, fromDealer, fromChild, total: fromDealer + fromChild * 2 };
+}
+
+/** 役リストから結果オブジェクトを作る（役がなければ null） */
+function makeResult(i, yaku, fu, doraN, isTsumo, yakuman) {
+  if (yaku.length === 0) return null;                    // 役なしはアガれない（ドラのみも不可）
+  const list = yaku.slice();
+  if (doraN > 0 && !yakuman) list.push({ name: 'ドラ', han: doraN });
+  const han = list.reduce((s, y) => s + y.han, 0);
+  const pts = calcPoints(han, fu, G.dealer === i, isTsumo, yakuman);
+  return Object.assign({ yaku: list, han, fu, yakuman }, pts);
+}
+
+/** プレイヤー i が winTile でアガった場合の最高点の結果を返す。役がなければ null */
+function evaluate(i, winTile, isTsumo) {
+  const p = R.players[i];
+  const cnt = toCounts(p.hand);
+  cnt[winTile]++;
+  if (isKokushi(cnt)) {                                  // 国士無双（役満）
+    return makeResult(i, [{ name: '国士無双', han: 13 }], 0, 0, isTsumo, true);
+  }
+  let doraN = 0;
+  R.dora.map(doraFromIndicator).forEach(d => { doraN += cnt[d]; });
+  const base = [];
+  if (p.riichi) base.push({ name: 'リーチ', han: 1 });
+  const noYaochu = !cnt.some((n, t) => n > 0 && isYaochu(t));
+  const cands = [];
+  // 七対子
+  if (isChiitoi(cnt)) {
+    const y = base.concat([{ name: '七対子', han: 2 }]);
+    if (noYaochu) y.push({ name: 'タンヤオ', han: 1 });
+    cands.push(makeResult(i, y, 25, doraN, isTsumo, false));
+  }
+  // 4面子1雀頭（分解と待ちの解釈の全組み合わせから最高点を採用）
+  for (const d of decompose(cnt)) {
+    for (const wt of waitTypes(d, winTile)) {
+      const { fu, pinfu } = calcFu(d, wt, i, isTsumo);
+      const y = base.slice();
+      if (noYaochu) y.push({ name: 'タンヤオ', han: 1 });
+      if (pinfu) y.push({ name: 'ピンフ', han: 1 });
+      d.melds.forEach(m => {                             // 役牌（刻子）
+        if (m.k !== 'k') return;
+        if (m.t >= 31) y.push({ name: HONOR_NAMES[m.t - 27], han: 1 });
+        if (m.t === 27 + roundWind()) y.push({ name: '場風 ' + WIND_NAMES[roundWind()], han: 1 });
+        if (m.t === 27 + seatWind(i)) y.push({ name: '自風 ' + WIND_NAMES[seatWind(i)], han: 1 });
+      });
+      cands.push(makeResult(i, y, fu, doraN, isTsumo, false));
+    }
+  }
+  let best = null;
+  for (const r of cands) {
+    if (!r) continue;
+    if (!best || r.total > best.total || (r.total === best.total && r.han > best.han)) best = r;
+  }
+  return best;
+}
+
+/** リーチ可能な打牌（切ってテンパイになる牌）の集合。ツモ牌込み14枚から1枚切る */
+function riichiCandidates(i) {
+  const p = R.players[i];
+  const all = p.hand.concat([p.drawn]);
+  const cnt = toCounts(all);
+  const set = new Set();
+  for (let t = 0; t < 34; t++) {
+    if (cnt[t] === 0 || set.has(t)) continue;
+    cnt[t]--;
+    if (waitsOfCounts(cnt).length > 0) set.add(t);
+    cnt[t]++;
+  }
+  return set;
+}
+
+/* ================================================================
+ * アガリ・流局の処理と結果表示
+ * ================================================================ */
+const fmt = n => (n > 0 ? '+' : '') + n;
+
+/** アガリ処理。i=和了者, from=放銃者（ツモ時はnull）, t=和了牌 */
+function win(i, res, isTsumo, from, t) {
+  const gain = [0, 0, 0, 0];
+  if (isTsumo) {
+    for (let j = 0; j < 4; j++) {
+      if (j === i) continue;
+      const pay = G.dealer === i ? res.each : (G.dealer === j ? res.fromDealer : res.fromChild);
+      gain[j] -= pay; gain[i] += pay;
+    }
+  } else {
+    gain[from] -= res.ron; gain[i] += res.ron;
+  }
+  gain[i] += G.pot;                    // 供託を総取り
+  const potGot = G.pot;
+  G.pot = 0;
+  for (let j = 0; j < 4; j++) G.scores[j] += gain[j];
+  const p = R.players[i];
+  // 結果画面に出す手牌（ツモ・ロン牌を末尾に分けて表示）
+  finishRound({
+    type: isTsumo ? 'ツモ' : 'ロン', winner: i, from, res, gain, potGot,
+    hand: p.hand.slice(), winTile: t,
+    dealerWin: G.dealer === i,
+  });
+}
+
+/** 流局：「流局」と表示して次の局へ（親は連荘せず簡易的に毎回流れる） */
+function ryukyoku() {
+  finishRound({ type: '流局', winner: null, gain: [0, 0, 0, 0], dealerWin: false });
+}
+
+/** 局の終了処理：記録の保存と結果モーダルの表示 */
+function finishRound(info) {
+  R.over = true;
+  R.phase = 'over';
+  info.kyoku = WIND_NAMES[G.windIdx] + (G.kyokuNum + 1) + '局';
+  info.scoresAfter = G.scores.slice();
+  info.doraInd = R.dora.slice();
+  G.log.push(info);
+  render();
+  showResult(info);
+}
+
+/** 次の局へ進める。ゲーム終了なら null を返す */
+function advanceKyoku(info) {
+  // アガったのが親、または流局時は親番を流す（簡易ルール：連荘は行わない）
+  G.dealer = (G.dealer + 1) % 4;
+  G.kyokuNum++;
+  if (G.kyokuNum >= 4) { G.kyokuNum = 0; G.windIdx++; }
+  return G.windIdx < GAME_WINDS;
+}
+
+/** 結果モーダルを描画 */
+function showResult(info) {
+  const card = $('modalCard');
+  let h = '';
+  if (info.type === '流局') {
+    h += '<h2>流局</h2><p style="text-align:center;margin:6px 0">山牌がなくなりました</p>';
+  } else {
+    const who = PLAYER_NAMES[info.winner];
+    h += '<h2>' + who + ' ' + info.type + '！</h2>';
+    if (info.type === 'ロン') h += '<p style="text-align:center;margin:0 0 6px">放銃：' + PLAYER_NAMES[info.from] + '</p>';
+    h += '<h3>和了牌姿</h3><div class="tiles" id="resHand"></div>';
+    h += '<h3>ドラ表示牌</h3><div class="tiles" id="resDora"></div>';
+    h += '<h3>役</h3>';
+    info.res.yaku.forEach(y => {
+      h += '<div class="yaku-row"><span>' + y.name + '</span><span>' + (info.res.yakuman ? '役満' : y.han + '翻') + '</span></div>';
+    });
+    const r = info.res;
+    h += '<div class="total">' + (r.limit ? '<span class="limit">' + r.limit + '</span>' : '') +
+      (r.yakuman ? '' : r.han + '翻 ' + r.fu + '符　') + r.total + '点</div>';
+    if (info.potGot) h += '<p style="text-align:center;margin:0">供託 +' + info.potGot + '点</p>';
+  }
+  h += '<h3>持ち点</h3><table class="scores"><tr><th></th><th>今局</th><th>持ち点</th></tr>';
+  for (let j = 0; j < 4; j++) {
+    const g = info.gain[j];
+    h += '<tr><td>' + PLAYER_NAMES[j] + '</td><td class="' + (g > 0 ? 'plus' : g < 0 ? 'minus' : '') + '">' +
+      (g === 0 ? '±0' : fmt(g)) + '</td><td>' + info.scoresAfter[j] + '</td></tr>';
+  }
+  h += '</table>';
+  const hasNext = G.windIdx + (G.kyokuNum >= 3 ? 1 : 0) < GAME_WINDS;
+  h += '<button class="btn" id="btnNext">' + (hasNext ? '次の局へ' : '結果を見る') + '</button>';
+  card.innerHTML = h;
+  if (info.type !== '流局') {
+    const hb = $('resHand');
+    info.hand.forEach(t => hb.appendChild(tileEl(t)));
+    const w = tileEl(info.winTile, 'win-tile gap');
+    hb.appendChild(w);
+    info.doraInd.forEach(t => $('resDora').appendChild(tileEl(t)));
+  }
+  $('btnNext').addEventListener('click', () => {
+    if (advanceKyoku(info)) { startRound(); }
+    else { showFinal(); }
+  });
+  $('modal').classList.add('show');
+}
+
+/** ゲーム終了時の最終結果 */
+function showFinal() {
+  const order = [0, 1, 2, 3].sort((a, b) => G.scores[b] - G.scores[a]);
+  let h = '<h2>ゲーム終了</h2><table class="scores"><tr><th>順位</th><th></th><th>最終持ち点</th></tr>';
+  order.forEach((j, k) => {
+    h += '<tr><td>' + (k + 1) + '位</td><td style="text-align:left">' + PLAYER_NAMES[j] + '</td><td>' + G.scores[j] + '</td></tr>';
+  });
+  h += '</table><button class="btn" id="btnAgain">もう一度遊ぶ</button>';
+  $('modalCard').innerHTML = h;
+  $('btnAgain').addEventListener('click', newGame);
+}
+
+/** 記録モーダル（局ごとの点数増減） */
+function showLog() {
+  let h = '<h2>記録</h2>';
+  if (G.log.length === 0) h += '<p style="text-align:center">まだ記録がありません</p>';
+  G.log.forEach(e => {
+    const title = e.type === '流局' ? '流局' : PLAYER_NAMES[e.winner] + ' ' + e.type + ' ' + e.res.total + '点（' +
+      e.res.yaku.map(y => y.name).join('・') + '）';
+    h += '<div class="log-item"><b>' + e.kyoku + '</b> ' + title + '<div class="d">' +
+      e.gain.map((g, j) => '<span>' + PLAYER_NAMES[j] + ' <span class="' + (g > 0 ? 'plus' : g < 0 ? 'minus' : '') + '">' +
+        (g === 0 ? '±0' : fmt(g)) + '</span></span>').join('') + '</div></div>';
+  });
+  h += '<button class="btn gray" id="btnLogClose">閉じる</button>';
+  $('logCard').innerHTML = h;
+  $('logModal').classList.add('show');
+  $('btnLogClose').addEventListener('click', () => $('logModal').classList.remove('show'));
+}
+$('btnLog').addEventListener('click', showLog);
+
+// 起動
+newGame();
+</script>
+</body>
+</html>
+
