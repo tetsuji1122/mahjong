@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <meta name="theme-color" content="#06402a">
 <title>シンプル麻雀</title>
+<!-- use-credentials：ログインが必要な配信先（Codespacesの非公開ポートなど）でも読み込めるようにする -->
+<link rel="manifest" href="manifest.webmanifest" crossorigin="use-credentials">
 <link rel="stylesheet" href="css/base.css">
 <link rel="stylesheet" href="css/table.css">
 <link rel="stylesheet" href="css/tile.css">
@@ -86,6 +88,14 @@
 <script src="js/menu.js"></script>
 <script src="js/fit.js"></script>
 <script src="js/main.js"></script>
+<!-- PWA：オフライン用の Service Worker を登録する（file:// や非対応の環境では何もしない） -->
+<script>
+if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('sw.js').catch(e => console.warn('Service Worker を登録できませんでした', e));
+  });
+}
+</script>
 </body>
 </html>
 

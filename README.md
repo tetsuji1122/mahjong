@@ -12,6 +12,15 @@ python3 -m http.server 8000
 
 `index.html` を直接開いても動きます（`file://` でも可）。
 
+## アプリとして使う（PWA）
+
+HTTPS（または `localhost`）で配信して Chrome で開き、メニューの「アプリをインストール」か「ホーム画面に追加」を選ぶと、アプリとして起動できます。一度開けばオフラインでも遊べます。
+
+- `manifest.webmanifest`：アプリ名・表示方法・アイコン
+- `sw.js`：Service Worker。HTMLは通信を優先し、CSS・JSなどはキャッシュを優先します
+- `icons/`：`node tools/make-icons.js` で牌のSVGから生成したアイコン
+- **キャッシュするファイルを変更したら `sw.js` の `VERSION` を更新します。** 更新を忘れると `npm test` が失敗し、設定する値を表示します
+
 ## ファイル構成
 
 ```
