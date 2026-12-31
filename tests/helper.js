@@ -56,10 +56,13 @@ class Game {
     this.win.__junk = JUNK;
     this.win.eval(`(function () {
       const c = window.__cfg;
-      G.dealer = c.dealer || 0; G.windIdx = c.wind || 0; G.kyokuNum = 0; G.pot = 0; G.log = [];
+      G.dealer = c.dealer || 0; G.windIdx = c.wind || 0; G.kyokuNum = c.kyoku || 0; G.pot = c.pot || 0;
+      G.honba = c.honba || 0; G.winds = c.winds || 1; G.log = [];
       G.scores = c.scores ? c.scores.slice() : [25000, 25000, 25000, 25000];
       startRound();
       R.dora = [c.dora !== undefined ? c.dora : 31];
+      R.ura = [c.ura !== undefined ? c.ura : 31];
+      R.firstGo = !!c.firstGo;                 // 既定は第一巡ではない
       R.wall = c.wall ? c.wall.slice() : new Array(40).fill(33);
       R.players.forEach((p, i) => {
         p.hand = (c.hands[i] || window.__junk).slice();
@@ -91,7 +94,14 @@ class Game {
   handTiles() { return Array.from(this.win.document.querySelectorAll('#hand > .tile')); }
 }
 
-async function load() {
+/** localStorage の代わり（複数のページで共有すると、開き直しを再現できる） */
+function fakeStorage() {
+  const m = new Map();
+  return { getItem: k => (m.has(k) ? m.get(k) : null), setItem: (k, v) => { m.set(k, String(v)); }, removeItem: k => { m.delete(k); } };
+}
+
+/** ページを開く。opts.storage で保存先を渡せる。opts.menu が真なら開始画面のまま、既定では東風戦を始める */
+async function load(opts = {}) {
   const errors = [];
   const queue = [];
   const vc = new VirtualConsole();
@@ -102,11 +112,13 @@ async function load() {
     beforeParse(win) {                       // タイマーは手動で進める（時間を待たない）
       win.setTimeout = fn => { queue.push(fn); return queue.length; };
       win.clearTimeout = () => {};
+      if (opts.storage) Object.defineProperty(win, 'localStorage', { value: opts.storage, configurable: true });
     },
   });
   const win = dom.window;
   if (win.document.readyState !== 'complete') await new Promise(res => win.addEventListener('load', res));
+  if (!opts.menu && win.eval('G === null')) win.eval('closeMenu(); newGame(1)');
   return new Game(win, queue, errors);
 }
 
-module.exports = { T, JUNK, load, ROOT };
+module.exports = { T, JUNK, load, fakeStorage, ROOT };

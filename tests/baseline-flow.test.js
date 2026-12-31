@@ -41,16 +41,17 @@ test('リーチ', async (t) => {
 
 test('ツモ', async (t) => {
   const g = await load();
-  await t.test('ツモボタンでアガれて点数が動く（子のツモ 400/700）', () => {
+  await t.test('ツモボタンでアガれて点数が動く（子のツモ 700/1300）', () => {
     g.setup({ dealer: 1, hands: { 0: PINFU }, drawn: { 0: T('5p')[0] }, turn: 0 });
     g.ev('humanTurn()');
     assert.strictEqual(g.q('R.canTsumo'), true);
     g.click('ツモ');
     assert.strictEqual(g.q('R.over'), true);
-    assert.deepStrictEqual(g.q('G.scores'), [25000 + 1500, 25000 - 700, 25000 - 400, 25000 - 400]);
+    assert.deepStrictEqual(g.q('G.scores'), [25000 + 2700, 25000 - 1300, 25000 - 700, 25000 - 700]);
   });
-  await t.test('役がなければツモできない', () => {
-    g.setup({ dealer: 1, hands: { 0: T('123m 456p 789s 13p 99m') }, drawn: { 0: T('2p')[0] }, turn: 0 });
+  await t.test('鳴いた手は役がなければツモできない', () => {
+    g.setup({ dealer: 1, hands: { 0: T('123m 456p 13p 99m') }, drawn: { 0: T('2p')[0] }, turn: 0,
+      melds: { 0: [{ type: 'chi', tiles: T('789s'), calledIdx: 0, from: 3, called: T('7s')[0] }] } });
     g.ev('humanTurn()');
     assert.strictEqual(g.q('R.canTsumo'), false);
     assert.ok(!g.buttonTexts().includes('ツモ'));

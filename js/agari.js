@@ -51,6 +51,9 @@ function isAgariShape(cnt) {
   return isKokushi(cnt) || isChiitoi(cnt) || decompose(cnt).length > 0;
 }
 
+/** 門前か（暗槓は門前のまま） */
+const isClosed = p => p.melds.every(m => m.type === 'ankan');
+
 /** 副露（melds）で使われている牌の数え上げ配列(34) */
 function meldCounts(melds) {
   const c = new Array(34).fill(0);
@@ -87,36 +90,58 @@ function shanten(cnt, nMelds) {
   return best;
 }
 
-/** 4面子1雀頭形のシャンテン数 */
-function shantenRegular(cnt, nMelds) {
-  const c = cnt.slice();
-  let best = 8;
-  function rec(i, m, t, pair) {                         // m=面子数（副露込み） t=ターツ数
-    while (i < 34 && c[i] === 0) i++;
-    if (i === 34) {
-      const tt = Math.min(t, 4 - m);                    // 面子＋ターツは4まで
-      best = Math.min(best, 8 - 2 * m - tt - (pair ? 1 : 0));
-      return;
-    }
-    if (c[i] >= 3) { c[i] -= 3; rec(i, m + 1, t, pair); c[i] += 3; }
-    if (i < 27 && numOf(i) <= 6 && c[i + 1] > 0 && c[i + 2] > 0) {
-      c[i]--; c[i + 1]--; c[i + 2]--; rec(i, m + 1, t, pair); c[i]++; c[i + 1]++; c[i + 2]++;
-    }
+const BLOCK_CACHE = new Map();         // 1色分の枚数 → 分け方の表（CPUが何度も計算するため）
+
+/** 1色分（または字牌）の分け方の表。[雀頭の有無][面子数] = 最大のターツ数（作れなければ -1） */
+function blockTable(c, isSuit) {
+  const key = (isSuit ? 's' : 'h') + c.join('');
+  const hit = BLOCK_CACHE.get(key);
+  if (hit) return hit;
+  const best = [[-1, -1, -1, -1, -1], [-1, -1, -1, -1, -1]];
+  const take = (tiles, next) => {
+    tiles.forEach(k => { c[k]--; });
+    next();
+    tiles.forEach(k => { c[k]++; });
+  };
+  function rec(i, m, t, pair) {                         // m=面子数 t=ターツ数
+    while (i < c.length && c[i] === 0) i++;
+    if (i === c.length) { best[pair][m] = Math.max(best[pair][m], t); return; }
+    const has = k => isSuit && i + k < 9 && c[i + k] > 0;
+    if (m < 4 && c[i] >= 3) take([i, i, i], () => rec(i, m + 1, t, pair));
+    if (m < 4 && has(1) && has(2)) take([i, i + 1, i + 2], () => rec(i, m + 1, t, pair));
     if (c[i] >= 2) {
-      c[i] -= 2;
-      if (!pair) rec(i, m, t, true);                    // 雀頭
-      rec(i, m, t + 1, pair);                           // 対子（ターツ）
-      c[i] += 2;
+      if (!pair) take([i, i], () => rec(i, m, t, 1));   // 雀頭
+      take([i, i], () => rec(i, m, t + 1, pair));       // 対子（ターツ）
     }
-    if (i < 27 && numOf(i) <= 7 && c[i + 1] > 0) {      // 両面・辺張
-      c[i]--; c[i + 1]--; rec(i, m, t + 1, pair); c[i]++; c[i + 1]++;
-    }
-    if (i < 27 && numOf(i) <= 6 && c[i + 2] > 0) {      // 嵌張
-      c[i]--; c[i + 2]--; rec(i, m, t + 1, pair); c[i]++; c[i + 2]++;
-    }
-    rec(i + 1, m, t, pair);                             // この牌の残りは使わない（孤立牌として無視）
+    if (has(1)) take([i, i + 1], () => rec(i, m, t + 1, pair)); // 両面・辺張
+    if (has(2)) take([i, i + 2], () => rec(i, m, t + 1, pair)); // 嵌張
+    rec(i + 1, m, t, pair);                             // この牌の残りは使わない
   }
-  rec(0, nMelds, 0, false);
+  rec(0, 0, 0, 0);
+  if (BLOCK_CACHE.size > 50000) BLOCK_CACHE.clear();
+  BLOCK_CACHE.set(key, best);
+  return best;
+}
+
+/** 4面子1雀頭形のシャンテン数（色ごとの表を組み合わせる） */
+function shantenRegular(cnt, nMelds) {
+  let dp = [[-1, -1, -1, -1, -1], [-1, -1, -1, -1, -1]];
+  dp[0][nMelds] = 0;
+  for (const from of [0, 9, 18, 27]) {
+    const tb = blockTable(cnt.slice(from, from + 9), from < 27);
+    const nx = [[-1, -1, -1, -1, -1], [-1, -1, -1, -1, -1]];
+    for (let p = 0; p < 2; p++) for (let m = 0; m <= 4; m++) {
+      if (dp[p][m] < 0) continue;
+      for (let q = 0; p + q < 2; q++) for (let k = 0; m + k <= 4; k++) {
+        if (tb[q][k] >= 0) nx[p + q][m + k] = Math.max(nx[p + q][m + k], dp[p][m] + tb[q][k]);
+      }
+    }
+    dp = nx;
+  }
+  let best = 8;
+  for (let p = 0; p < 2; p++) for (let m = 0; m <= 4; m++) {
+    if (dp[p][m] >= 0) best = Math.min(best, 8 - 2 * m - Math.min(dp[p][m], 4 - m) - p); // 面子＋ターツは4まで
+  }
   return best;
 }
 
@@ -136,14 +161,15 @@ function shantenKokushi(cnt) {
  *  副露している（門前でない）場合は空 */
 function riichiCandidates(i) {
   const p = R.players[i];
-  if (p.melds.length > 0) return new Set();
+  if (!isClosed(p)) return new Set();
+  const used = meldCounts(p.melds);
   const all = p.hand.concat([p.drawn]);
   const cnt = toCounts(all);
   const set = new Set();
   for (let t = 0; t < 34; t++) {
     if (cnt[t] === 0 || set.has(t)) continue;
     cnt[t]--;
-    if (waitsOfCounts(cnt).length > 0) set.add(t);
+    if (waitsOfCounts(cnt, used).length > 0) set.add(t);
     cnt[t]++;
   }
   return set;

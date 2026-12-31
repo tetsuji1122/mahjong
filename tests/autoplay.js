@@ -13,7 +13,7 @@ const rnd = () => { seed = (seed * 1664525 + 1013904223) % 4294967296; return se
   g.win.Math.random = rnd;                                  // 再現できるよう乱数を固定
   const problems = [];
   const stats = { rounds: 0, games: 0, tsumo: 0, ron: 0, ryukyoku: 0, myPon: 0, myChi: 0,
-    cpuCall: 0, skip: 0, passRon: 0, potLeft: 0, kuikaeBlocked: 0, totalChecks: 0 };
+    cpuCall: 0, myKan: 0, kans: 0, aborts: 0, skip: 0, passRon: 0, potLeft: 0, kuikaeBlocked: 0, totalChecks: 0 };
   const check = (cond, msg) => { if (!cond) problems.push(`round ${stats.rounds}: ${msg}`); };
 
   /** 牌の保存則：136枚が山・王牌・手牌・ツモ牌・副露・河（鳴かれた牌を除く）のどこかに1回ずつある */
@@ -30,6 +30,7 @@ const rnd = () => { seed = (seed * 1664525 + 1013904223) % 4294967296; return se
       });
     })()`);
     const c = g.q('window.__cnt');
+    check(g.q('R.dead.length') === 14 && g.q('R.dora.length === R.kans + 1 && R.ura.length === R.kans + 1'), 'dead wall / dora count');
     c.forEach((n, t) => check(n === 4, `tile ${t} appears ${n} times`));
     for (let i = 0; i < 4; i++) {
       const n = g.q(`R.players[${i}].hand.length + 3 * R.players[${i}].melds.length`);
@@ -52,6 +53,7 @@ const rnd = () => { seed = (seed * 1664525 + 1013904223) % 4294967296; return se
     } else if (phase === 'myCall') {
       const texts = g.buttonTexts();
       const r = rnd();
+      if (texts.includes('カン') && r < 0.5) { g.click('カン'); stats.myKan++; return; }
       if (texts.includes('ポン') && r < 0.4) { g.click('ポン'); stats.myPon++; }
       else if (texts.includes('チー') && r < 0.8) {
         g.click('チー');
@@ -60,6 +62,9 @@ const rnd = () => { seed = (seed * 1664525 + 1013904223) % 4294967296; return se
       } else { g.click('スキップ'); stats.skip++; }
     } else if (phase === 'myDiscard') {
       if (g.q('R.canTsumo') && rnd() < 0.9) { g.click('ツモ'); return; }
+      const kan = g.buttonTexts().find(x => x.startsWith('カン'));
+      if (kan && rnd() < 0.8) { g.click(kan); stats.myKan++; return; }
+      if (g.buttonTexts().includes('九種九牌') && rnd() < 0.5) { g.click('九種九牌'); return; }
       if (g.buttonTexts().includes('リーチ') && rnd() < 0.5) g.click('リーチ');
       const tiles = g.handTiles();
       const ok = tiles.map((el, k) => k).filter(k => g.handTiles()[k].classList.contains('tappable'));
@@ -84,11 +89,13 @@ const rnd = () => { seed = (seed * 1664525 + 1013904223) % 4294967296; return se
     if (pot > 0) stats.potLeft++;
     const last = g.q('G.log[G.log.length - 1].type');
     if (last === 'ツモ') stats.tsumo++; else if (last === 'ロン') stats.ron++; else stats.ryukyoku++;
+    stats.kans += g.q('R.kans');
+    if (g.q('!!G.log[G.log.length - 1].reason')) stats.aborts++;
     stats.rounds++; if (process.env.VERBOSE) console.error('round', stats.rounds, last, Date.now() - T0);
     g.ev("document.getElementById('btnNext').click()");
-    if (g.win.document.querySelector('#btnAgain')) {      // ゲーム終了
+    if (g.win.document.querySelector('#modalCard #btnEast')) {      // ゲーム終了
       stats.games++;
-      g.ev("document.getElementById('btnAgain').click()");
+      g.win.document.getElementById(stats.games % 2 ? 'btnSouth' : 'btnEast').click();   // 東風戦と東南戦を交互に
     }
   };
 

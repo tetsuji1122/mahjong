@@ -24,11 +24,11 @@ test('役・点数', async (t) => {
     assert.strictEqual(ev(g, 0, T('5p')[0], false).total, 2900);
   });
 
-  await t.test('ピンフのツモは20符（子：400/700）', () => {
+  await t.test('ピンフのツモは20符（門前清自摸和が付いて3翻、子：700/1300）', () => {
     g.setup({ dealer: 1, hands: { 0: PINFU } });
     const r = ev(g, 0, T('5p')[0], true);
-    assert.strictEqual(r.fu, 20); assert.strictEqual(r.fromDealer, 700); assert.strictEqual(r.fromChild, 400);
-    assert.strictEqual(r.total, 1500);
+    assert.strictEqual(r.fu, 20); assert.strictEqual(r.fromDealer, 1300); assert.strictEqual(r.fromChild, 700);
+    assert.strictEqual(r.total, 2700);
   });
 
   await t.test('門前ロンの10符が付く（嵌張待ちは40符）', () => {

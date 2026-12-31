@@ -1,0 +1,24 @@
+/* 発声の文字（ポン・リーチ・ロンなど）と、結果画面の表示の間 */
+#callout {
+  position: absolute; z-index: 5; pointer-events: none; opacity: 0; white-space: nowrap;
+  font-size: 64px; font-weight: 900; line-height: 1; color: #fff;
+  text-shadow: 0 0 6px #0d47a1, 0 0 14px #0d47a1, 0 3px 4px #000;
+}
+#callout.win { font-size: 92px; text-shadow: 0 0 6px #b71c1c, 0 0 18px #b71c1c, 0 3px 4px #000; }
+#callout.p0 { left: 50%; bottom: 150px; --x: -50%; }
+#callout.p1 { right: 90px; top: 360px; --x: 0; }
+#callout.p2 { left: 50%; top: 100px; --x: -50%; }
+#callout.p3 { left: 90px; top: 360px; --x: 0; }
+#callout.show { animation: callout 1s ease-out both; }
+@keyframes callout {
+  0% { opacity: 0; transform: translateX(var(--x)) scale(1.6); }
+  15%, 75% { opacity: 1; transform: translateX(var(--x)) scale(1); }
+  100% { opacity: 0; transform: translateX(var(--x)) scale(1); }
+}
+
+/* 局の結果は、発声が見えるように少し遅れて出す */
+#modal.show { animation: modal-in .25s .8s both; }
+@keyframes modal-in {
+  from { opacity: 0; visibility: hidden; }
+  to { opacity: 1; visibility: visible; }
+}

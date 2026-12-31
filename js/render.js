@@ -62,7 +62,7 @@ function renderRiver(i) {
   });
 }
 
-/** 副露の表示要素。鳴いた牌は横向き（.called）で表向きにする */
+/** 副露の表示要素。鳴いた牌は横向き（.called）で表向きにする。暗槓は両端を裏向きにする */
 function meldsEl(melds, bold) {
   const box = document.createElement('div');
   box.className = 'melds';
@@ -76,7 +76,8 @@ function meldsEl(melds, bold) {
         w.appendChild(tileEl(t, bold ? 'called bold' : 'called'));
         g.appendChild(w);
       } else {
-        g.appendChild(tileEl(t, bold ? 'bold' : ''));
+        const hidden = m.type === 'ankan' && (k === 0 || k === 3);
+        g.appendChild(tileEl(hidden ? -1 : t, bold ? 'bold' : ''));
       }
     });
     box.appendChild(g);
@@ -88,6 +89,7 @@ function meldsEl(melds, bold) {
 function render() {
   $('kyoku').textContent = WIND_NAMES[G.windIdx] + (G.kyokuNum + 1) + '局';
   $('wall').textContent = R.wall.length;
+  $('honba').textContent = G.honba;
   $('pot').textContent = G.pot;
   const dora = $('dora');
   dora.innerHTML = '';
@@ -95,6 +97,7 @@ function render() {
   for (let i = 0; i < 4; i++) renderSeat(i);
   renderHand();
   renderActions();
+  saveGame();
 }
 
 /** 自分の手牌の描画（ツモ牌は少し離して表示） */
@@ -154,6 +157,7 @@ function renderActions() {
     const c = R.callCtx;
     st.textContent = PLAYER_NAMES[c.from] + 'の ' + tileName(c.t) + ' で鳴けます';
     if (c.pon) addBtn('ポン', 'call', () => doCall(0, 'pon', c.from, c.t, null));
+    if (c.kan) addBtn('カン', 'call', () => doCall(0, 'minkan', c.from, c.t, null));
     if (c.chi.length > 0) {
       addBtn('チー', 'call', () => {
         if (c.chi.length === 1) doCall(0, 'chi', c.from, c.t, c.chi[0]);
@@ -180,6 +184,11 @@ function renderActions() {
         render();
       });
     }
+    if (R.riichiMode) return;
+    R.kanCand.forEach(t => {                       // 候補が複数なら牌の名前を付けて区別する
+      addBtn(R.kanCand.length > 1 ? 'カン ' + tileName(t) : 'カン', 'call', () => doSelfKan(0, t));
+    });
+    if (canKyushu(0)) addBtn('九種九牌', 'call skip', () => abortRound('九種九牌'));
   }
 }
 

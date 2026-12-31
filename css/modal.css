@@ -24,5 +24,10 @@ table.scores td:first-child, table.scores th:first-child { text-align: left; }
 .plus { color: #1b8f3a; font-weight: 700; } .minus { color: #d32f2f; font-weight: 700; }
 .card .btn { display: block; margin: 12px auto 0; background: #2e7d32; }
 .card .btn.gray { background: #607d8b; }
+.btn-row { display: flex; justify-content: center; gap: 12px; }
+.card .btn-row .btn { margin: 12px 0 0; padding: 8px 16px; font-size: 17px; }
+.setting { display: flex; justify-content: space-between; align-items: center; padding: 4px 0; font-size: 15px; }
+.seg-btn { border: 1px solid #2e7d32; background: #fff; color: #2e7d32; padding: 8px 14px; font-size: 15px; }
+.seg-btn.on { background: #2e7d32; color: #fff; font-weight: 700; }
 .log-item { border-bottom: 1px solid #ddd; padding: 6px 0; font-size: 13px; }
 .log-item .d { display: flex; gap: 10px; flex-wrap: wrap; font-size: 12px; }

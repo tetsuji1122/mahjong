@@ -43,6 +43,7 @@ function setup({ melds, hands, phase, callCtx }) {
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
   await page.addInitScript(() => { window.setTimeout = () => 0; });   // 対局が勝手に進まないようにする
   await page.goto(pathToFileURL(path.join(ROOT, 'index.html')).href);
+  await page.evaluate(() => { closeMenu(); newGame(1); });
 
   const hand = T('234567m 234567p 2s');
   const shot = async (name, n, extra) => {

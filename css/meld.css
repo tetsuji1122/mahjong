@@ -40,9 +40,13 @@
 /* 副露を結果モーダルの手牌にも出す */
 .card .tiles .melds { --mw: min(5.2vw, 26px); --mh: calc(var(--mw) * 1.35); margin-left: 8px; align-items: flex-end; }
 
-/* ===== 鳴きボタン（中央パネルに3つ並ぶよう小さめ） ===== */
-.btn.call { background: #1976d2; padding: 8px 14px; font-size: 18px; }
+/* ===== 鳴きボタン（中央パネルに4つ並ぶよう小さめ） ===== */
+.btn.call { background: #1976d2; padding: 8px 12px; font-size: 18px; }
 .btn.call.skip { background: #607d8b; }
 .btn.chi-opt { display: flex; align-items: center; gap: 2px; padding: 8px; }
 .btn.chi-opt .tile { --w: 18px; }
 #actions:has(.call) { gap: 8px; }
+#actions:has(.call) .btn { padding: 8px 12px; font-size: 18px; white-space: nowrap; }
+/* 4つ以上並ぶとき（ツモ・リーチ・カン2種など）はさらに詰める */
+#actions:has(.call):has(.btn:nth-child(4)) { gap: 5px; }
+#actions:has(.call):has(.btn:nth-child(4)) .btn { padding: 8px 7px; font-size: 16px; }
