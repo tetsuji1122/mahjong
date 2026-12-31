@@ -16,7 +16,7 @@ function renderSeat(i) {
   h += '<span class="score">' + G.scores[i] + '</span>';
   if (p.riichi) h += '<span class="badge riichi">リーチ</span>';
   if (i === 0 && !R.over) {                    // 自分のみ：待ち牌とフリテンを表示
-    const ws = waitsOf(p.hand);
+    const ws = p.hand.length % 3 === 1 ? waitsOf(p.hand, p.melds) : [];
     if (ws.length > 0 && p.drawn === null) h += '<span class="waits">待ち: ' + ws.map(tileName).join(' ') + '</span>';
     if (ws.length > 0 && isFuriten(0)) h += '<span class="badge furiten">フリテン</span>';
   }
@@ -25,6 +25,7 @@ function renderSeat(i) {
   const river = $('river' + i);
   river.innerHTML = '';
   p.river.forEach((r, k) => {
+    if (r.called) return;                      // 鳴かれた牌は河から消える
     const isLast = R.last && R.last.p === i && k === p.river.length - 1 && !R.over;
     river.appendChild(tileEl(r.t, (r.riichi ? 'riichi ' : '') + (isLast ? 'last' : '')));
   });
@@ -34,7 +35,30 @@ function renderSeat(i) {
     backs.innerHTML = '';
     for (let k = 0; k < p.hand.length; k++) backs.appendChild(tileEl(-1));
     if (p.drawn !== null) backs.appendChild(tileEl(-1, 'drawn'));
+    if (p.melds.length > 0) backs.appendChild(meldsEl(p.melds));
   }
+}
+
+/** 副露の表示要素。鳴いた牌は横向き（.called）で表向きにする */
+function meldsEl(melds) {
+  const box = document.createElement('div');
+  box.className = 'melds';
+  melds.forEach(m => {
+    const g = document.createElement('div');
+    g.className = 'meld ' + m.type;
+    m.tiles.forEach((t, k) => {
+      if (k === m.calledIdx) {
+        const w = document.createElement('div');
+        w.className = 'called-wrap';
+        w.appendChild(tileEl(t, 'called'));
+        g.appendChild(w);
+      } else {
+        g.appendChild(tileEl(t));
+      }
+    });
+    box.appendChild(g);
+  });
+  return box;
 }
 
 /** 画面全体の描画 */
@@ -62,6 +86,7 @@ function renderHand() {
       let ok = true;
       if (R.riichiMode) ok = R.riichiMode.has(t);           // リーチ宣言中は候補だけ
       else if (me.riichi) ok = isDrawn;                      // リーチ中はツモ切りのみ
+      if (isKuikae(0, t)) ok = false;                        // 食い替え禁止
       cls += ok ? ' tappable' : ' disabled';
     }
     const el = tileEl(t, cls);
@@ -70,6 +95,7 @@ function renderHand() {
   };
   me.hand.forEach((t, k) => mk(t, k, false));
   if (me.drawn !== null) mk(me.drawn, 'drawn', true);
+  if (me.melds.length > 0) box.appendChild(meldsEl(me.melds));   // 副露は手牌の右側
 }
 
 /** ステータス表示と操作ボタンの描画 */
@@ -79,7 +105,10 @@ function renderActions() {
   if (R.over) { st.textContent = ''; return; }
   if (R.phase === 'myDiscard') {
     st.textContent = R.riichiMode ? 'リーチ：切る牌を選んでください' :
-      (R.players[0].riichi ? 'リーチ中：ツモ切りしてください' : '切る牌をタップしてください');
+      (R.players[0].riichi ? 'リーチ中：ツモ切りしてください' :
+        (R.kuikae && R.kuikae.p === 0 ? '鳴きました：切る牌をタップ（食い替え禁止）' : '切る牌をタップしてください'));
+  } else if (R.notice) {
+    st.textContent = R.notice;
   } else {
     st.textContent = R.turn === 0 ? '' : PLAYER_NAMES[R.turn] + 'の手番…';
   }
@@ -93,10 +122,31 @@ function renderActions() {
     addBtn('見送る', '', () => {                    // 見逃し：以後フリテン
       const c = R.ronCtx;
       me.passFuriten = true;
+      R.ronPassed = true;                          // ロンを見送った捨て牌には鳴きも発生しない
       R.ronCtx = null;
       R.phase = 'busy';
       checkRon(c.from, c.t, c.off);
     });
+  } else if (R.phase === 'myCall') {               // 鳴ける場面：ポン・チー・スキップ
+    const c = R.callCtx;
+    st.textContent = PLAYER_NAMES[c.from] + 'の ' + tileName(c.t) + ' で鳴けます';
+    if (c.pon) addBtn('ポン', 'call', () => doCall(0, 'pon', c.from, c.t, null));
+    if (c.chi.length > 0) {
+      addBtn('チー', 'call', () => {
+        if (c.chi.length === 1) doCall(0, 'chi', c.from, c.t, c.chi[0]);
+        else { R.phase = 'myChi'; render(); }       // 組み合わせが複数あるときは選ばせる
+      });
+    }
+    addBtn('スキップ', 'call skip', skipCall);
+  } else if (R.phase === 'myChi') {                // チーの組み合わせを選ぶ
+    const c = R.callCtx;
+    st.textContent = 'チーの組み合わせを選択';
+    c.chi.forEach(combo => {
+      const b = addBtn('', 'call chi-opt', () => doCall(0, 'chi', c.from, c.t, combo));
+      // 鳴く牌を含めた順子を小さい順に表示（例：4筒に対して 2-3-4筒）
+      combo.concat([c.t]).sort((x, y) => x - y).forEach(t => b.appendChild(tileEl(t)));
+    });
+    addBtn('戻る', 'call skip', () => { R.phase = 'myCall'; render(); });
   } else if (R.phase === 'myDiscard') {
     if (R.canTsumo) {
       addBtn('ツモ', 'win', () => win(0, evaluate(0, me.drawn, true), true, null, me.drawn));
@@ -117,4 +167,5 @@ function addBtn(text, cls, fn) {
   b.textContent = text;
   b.addEventListener('click', fn);
   $('actions').appendChild(b);
+  return b;
 }

@@ -1,0 +1,43 @@
+/* 副露（ポン・チー）の表示と鳴きボタン */
+/* ===== 副露：鳴いた牌は横向き（.called）で表向き。--mw/--mh は牌の幅・高さ ===== */
+.melds { display: flex; align-items: flex-end; gap: 10px; flex: none; }
+.meld { display: flex; align-items: flex-end; gap: 1px; }
+.called-wrap { position: relative; flex: none; width: var(--mh); height: var(--mw); }
+.called-wrap .tile {
+  position: absolute; left: 0; top: 0; width: var(--mw); height: var(--mh);
+  transform-origin: 0 0; transform: translate(0, var(--mw)) rotate(-90deg);
+}
+
+/* 自分：手牌の右側 */
+#hand .melds { --mw: 42px; --mh: 68px; margin-left: 24px; }
+
+/* 上のCPU：手牌（右→左）の左端に続けて表示 */
+#backs2 .melds { --mw: 26px; --mh: 35px; flex-direction: row-reverse; margin-right: 10px; }
+#backs2 .meld { flex-direction: row-reverse; }
+
+/* 左右のCPU：裏牌と同じく横に寝かせた牌。鳴いた牌は縦向き（.called）にして区別する */
+.backs.v .melds { flex-direction: column; align-items: center; gap: 6px; }
+.backs.v .meld { flex-direction: column; align-items: center; gap: 1px; }
+#backs3 .melds { margin-top: 10px; }
+#backs1 .melds { flex-direction: column-reverse; margin-bottom: 10px; }
+#backs1 .meld { flex-direction: column-reverse; }
+.backs.v .meld .tile { --w: 36px; --h: 26px; flex-direction: row; gap: 1px; border-left: 0; border-right: 0; border-bottom-width: 3px; }
+.backs.v .meld .tile .n { font-size: 17px; }
+.backs.v .meld .tile .s { font-size: 11px; margin-top: 0; }
+.backs.v .meld .tile .h { font-size: 20px; }
+.backs.v .called-wrap { width: 26px; height: 36px; }
+.backs.v .called-wrap .tile {
+  position: static; transform: none; width: 26px; height: 36px; flex-direction: column;
+}
+.backs.v .called-wrap .tile .n { font-size: 17px; }
+.backs.v .called-wrap .tile .s { font-size: 11px; margin-top: 1px; }
+
+/* 副露を結果モーダルの手牌にも出す */
+.card .tiles .melds { --mw: min(5.2vw, 26px); --mh: calc(var(--mw) * 1.35); margin-left: 8px; align-items: flex-end; }
+
+/* ===== 鳴きボタン（中央パネルに3つ並ぶよう小さめ） ===== */
+.btn.call { background: #1976d2; padding: 8px 14px; font-size: 18px; }
+.btn.call.skip { background: #607d8b; }
+.btn.chi-opt { display: flex; align-items: center; gap: 2px; padding: 8px; }
+.btn.chi-opt .tile { --w: 18px; }
+#actions:has(.call) { gap: 8px; }

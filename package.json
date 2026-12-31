@@ -1,0 +1,15 @@
+{
+  "name": "mahjong",
+  "version": "1.0.0",
+  "private": true,
+  "description": "シンプル麻雀（ブラウザ用・ビルド不要）。package.json はテスト用の開発環境のみ",
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "autoplay": "node tests/autoplay.js",
+    "screenshot": "node tests/screenshot.js"
+  },
+  "devDependencies": {
+    "jsdom": "^26.1.0",
+    "playwright-core": "^1.50.0"
+  }
+}

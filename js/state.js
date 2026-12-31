@@ -69,17 +69,22 @@ function startRound() {
     players: [0, 1, 2, 3].map(() => ({
       hand: [],          // 手牌（ツモ牌を除く）
       drawn: null,       // ツモ牌
-      river: [],         // 河 {t, riichi}
+      river: [],         // 河 {t, riichi, called(鳴かれた牌)}
+      melds: [],         // 副露 {type:'pon'|'chi', tiles:[表示順の3枚], calledIdx:横向きにする牌の位置, from, called}
       riichi: false,     // リーチ中か
       passFuriten: false // ロンを見逃した（同巡内／リーチ後フリテン）
     })),
     turn: G.dealer,
-    phase: 'busy',       // busy / myDiscard / myRon / over
+    phase: 'busy',       // busy / myDiscard / myRon / myCall / myChi / over
     last: null,          // 直前の捨て牌 {p, t}
     riichiMode: null,    // リーチ宣言中に切れる牌の集合
     riichiCand: null,    // リーチ可能な打牌候補
     canTsumo: false,
     ronCtx: null,
+    callCtx: null,       // 自分が鳴ける場面 {from, t, pon, chi:[[a,b],..]}
+    kuikae: null,        // 鳴いた直後の食い替え禁止 {p, tiles:Set}
+    ronPassed: false,    // 直前の捨て牌に対するロンを自分が見送った（鳴きは発生しない）
+    notice: null,        // CPUの鳴きの告知テキスト
     over: false,
   };
   // 配牌：1人ずつ13枚

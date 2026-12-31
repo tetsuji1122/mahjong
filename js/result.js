@@ -25,7 +25,7 @@ function win(i, res, isTsumo, from, t) {
   // 結果画面に出す手牌（ツモ・ロン牌を末尾に分けて表示）
   finishRound({
     type: isTsumo ? 'ツモ' : 'ロン', winner: i, from, res, gain, potGot,
-    hand: p.hand.slice(), winTile: t,
+    hand: p.hand.slice(), winTile: t, melds: p.melds.map(m => Object.assign({}, m)),
     dealerWin: G.dealer === i,
   });
 }
@@ -92,6 +92,11 @@ function showResult(info) {
     info.hand.forEach(t => hb.appendChild(tileEl(t)));
     const w = tileEl(info.winTile, 'win-tile gap');
     hb.appendChild(w);
+    if (info.melds && info.melds.length > 0) {
+      const mb = meldsEl(info.melds);
+      mb.classList.add('gap');
+      hb.appendChild(mb);
+    }
     info.doraInd.forEach(t => $('resDora').appendChild(tileEl(t)));
   }
   $('btnNext').addEventListener('click', () => {
