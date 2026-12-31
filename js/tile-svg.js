@@ -8,9 +8,9 @@ const TileSVG = (() => {
 
   const circle = (cx, cy, r, fill, extra) =>
     `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${fill}"${extra || ''}/>`;
-  const text = (ch, y, size, color) =>
+  const text = (ch, y, size, color, extra) =>
     `<text x="50" y="${y}" font-family='${FONT}' font-size="${size}" font-weight="900" fill="${color}"` +
-    ` text-anchor="middle" dominant-baseline="central">${ch}</text>`;
+    ` text-anchor="middle" dominant-baseline="central"${extra || ''}>${ch}</text>`;
 
   /* ---------- 筒子 ---------- */
   /** 丸1個：濃い輪郭 → 色の輪 → 白い輪 → 中心の点 */
@@ -82,10 +82,14 @@ const TileSVG = (() => {
   }
 
   /* ---------- 萬子・字牌・裏 ---------- */
-  const man = n => text('一二三四五六七八九'[n - 1], 36, 64, R) + text('萬', 103, 66, K);
-  // 東南西北・白（枠だけ）・發・中
+  // 漢数字は明朝体の横線が細いので、同じ色の縁取りで太らせて「萬」と太さを揃える
+  const man = n => text('一二三四五六七八九'[n - 1], 36, 70, R, ` stroke="${R}" stroke-width="3" stroke-linejoin="round"`) +
+    text('萬', 104, 64, K);
+  // 東南西北・白（二重の枠）・發・中
   const HONORS = [['東', K], ['南', K], ['西', K], ['北', K], null, ['發', G], ['中', R]];
-  const haku = `<rect x="14" y="16" width="72" height="108" rx="9" fill="none" stroke="${B}" stroke-width="7"/>`;
+  const frame = (x, y, rx) =>
+    `<rect x="${x}" y="${y}" width="${100 - x * 2}" height="${140 - y * 2}" rx="${rx}" fill="none" stroke="${B}" stroke-width="8.5"/>`;
+  const haku = frame(13, 15, 12) + frame(30, 32, 7);
 
   /** 裏牌：緑の斜め格子と枠 */
   function back() {
